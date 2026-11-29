@@ -18,8 +18,11 @@
   --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
 
   /* 반투명 + 흐림(유리) — 뒤 배경 영상이 비쳐 보이도록 */
-  --glass: rgba(22, 22, 22, 0.4);
-  --glass-strong: rgba(22, 22, 22, 0.55);
+  --glass: rgba(22, 22, 22, 0.3);
+  --glass-strong: rgba(22, 22, 22, 0.45);
+  --input-glass: rgba(0, 0, 0, 0.25);   /* 제목·본문 입력 칸 */
+  --input-text: rgba(255, 255, 255, 0.85);
+  --entry-red: 229, 72, 63;            /* 일기 카드 호버 테두리 (= --accent-red) */
   --glass-light: rgba(255, 255, 255, 0.55);
   --glass-blur: blur(10px) saturate(1.15);
   --text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
@@ -139,14 +142,20 @@ main { position: relative; min-height: 0; }
   inset: 0;
   padding: 24px 32px;
   opacity: 0;
-  transform: translateY(10px);
-  transition: opacity 0.45s var(--ease), transform 0.45s var(--ease);
+  transform: scale(0.98);
+  filter: blur(6px);
+  transition: opacity 0.3s var(--ease), transform 0.3s var(--ease), filter 0.3s var(--ease);
   pointer-events: none;
 }
 .screen.is-active {
   opacity: 1;
   transform: none;
+  filter: none;
   pointer-events: auto;
+}
+/* 좁은 화면처럼 display로 숨겼다 보일 때도 같은 효과가 나도록 */
+@starting-style {
+  .screen.is-active { opacity: 0; transform: scale(0.98); filter: blur(6px); }
 }
 
 /* ---------- Writing 화면 ---------- */
@@ -193,29 +202,88 @@ main { position: relative; min-height: 0; }
   overflow: hidden;
 }
 
-/* 이전 일기 카드: 클릭하면 작성 영역에 불러옴 */
+/* ---------- 이전 일기 카드 (클릭하면 작성 영역에 불러옴) ----------
+   평소: 55% 불투명도로 흐리게
+   호버: 선명해지고, 바탕이 비워지며(어두운 반투명), 빨간 네온 테두리가
+         두 모서리(오른쪽 위, 왼쪽 아래)에서 그려짐
+   참고: yuhomyan, "Candy Color Button Animation" (CodePen) 의 .btn-3 */
 .card--entry {
   position: relative;
   cursor: pointer;
-  transition: transform 0.2s var(--ease), box-shadow 0.2s var(--ease);
+  border-radius: 5px;
+  opacity: 0.55;
+  animation: none;
+  transition: opacity 0.35s var(--ease), background 0.35s var(--ease),
+              color 0.35s var(--ease), box-shadow 0.35s var(--ease), transform 0.35s var(--ease);
 }
-.card--entry:hover { transform: translateY(-2px); box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35); }
-.card--entry.is-editing { outline: 2px solid var(--accent-red); outline-offset: 2px; }
+.card--entry .card__body { transition: color 0.35s var(--ease); }
+.card--entry:hover,
+.card--entry:focus-visible,
+.card--entry.is-editing {
+  opacity: 1;
+  outline: none;
+}
+.card--entry:hover,
+.card--entry:focus-visible {
+  background: var(--glass-strong);
+  transform: translateY(-2px);
+  box-shadow: 0 0 14px rgba(var(--entry-red), 0.35), 0 8px 22px rgba(0, 0, 0, 0.3);
+}
+.card--entry:hover .card__body,
+.card--entry:focus-visible .card__body {
+  color: #fff;
+  text-shadow: var(--text-shadow);
+}
+/* 테두리 4개 선: 처음엔 길이 0, 호버하면 100%로 늘어남 */
+.card__line {
+  position: absolute;
+  background: rgb(var(--entry-red));
+  box-shadow: 0 0 6px rgba(var(--entry-red), 0.9), 0 0 12px rgba(var(--entry-red), 0.5);
+  pointer-events: none;
+  transition: width 0.35s var(--ease), height 0.35s var(--ease);
+}
+.card__line--right  { top: 0; right: 0; width: 2px; height: 0; }    /* 오른쪽 위 → 아래 */
+.card__line--top    { top: 0; right: 0; height: 2px; width: 0; }    /* 오른쪽 위 → 왼쪽 */
+.card__line--left   { bottom: 0; left: 0; width: 2px; height: 0; }  /* 왼쪽 아래 → 위 */
+.card__line--bottom { bottom: 0; left: 0; height: 2px; width: 0; }  /* 왼쪽 아래 → 오른쪽 */
+.card--entry:hover .card__line--right,
+.card--entry:hover .card__line--left,
+.card--entry:focus-visible .card__line--right,
+.card--entry:focus-visible .card__line--left,
+.card--entry.is-editing .card__line--right,
+.card--entry.is-editing .card__line--left { height: 100%; }
+.card--entry:hover .card__line--top,
+.card--entry:hover .card__line--bottom,
+.card--entry:focus-visible .card__line--top,
+.card--entry:focus-visible .card__line--bottom,
+.card--entry.is-editing .card__line--top,
+.card--entry.is-editing .card__line--bottom { width: 100%; }
+
+/* 페이지를 넘기거나 새로 저장했을 때: 위에서 천천히 내려오며 나타남
+   (끝 상태를 지정하지 않아 평소 투명도 55%로 자연스럽게 이어짐) */
+.card-list.is-dropping .card {
+  animation: entry-drop 0.7s var(--ease) backwards;
+}
+@keyframes entry-drop {
+  from { opacity: 0; transform: translateY(-22px); }
+}
 .card__delete {
   position: absolute;
   top: -7px; right: -7px;
+  z-index: 1;
   width: 20px; height: 20px;
   border-radius: 50%;
   background: #222;
   color: #fff;
   font-size: 12px;
   line-height: 20px;
+  white-space: nowrap;
   opacity: 0;
   transition: opacity 0.2s;
 }
 .card--entry:hover .card__delete,
 .card__delete:focus-visible { opacity: 1; }
-.card__delete.is-confirm { width: auto; padding: 0 8px; border-radius: 10px; background: var(--accent-red); opacity: 1; }
+.card__delete.is-confirm { width: auto; padding: 0 10px; border-radius: 10px; font-size: 11px; font-weight: 700; background: var(--accent-red); opacity: 1; box-shadow: 0 0 10px rgba(var(--entry-red), 0.6); }
 .card--empty { color: #e0e0e0; background: var(--glass); box-shadow: none; border: 1px dashed rgba(255, 255, 255, 0.35); text-align: center; font-weight: 400; text-shadow: var(--text-shadow); }
 
 /* ---------- 명언 카드: 하나씩 스포트라이트 ---------- */
@@ -224,11 +292,14 @@ main { position: relative; min-height: 0; }
   animation: none;
   opacity: 0.22;
   transform: scale(0.97);
-  transition: opacity 0.9s var(--ease), transform 0.9s var(--ease), box-shadow 0.9s var(--ease), background 0.9s var(--ease);
+  filter: blur(1.5px);
+  transition: opacity 1.5s var(--ease), transform 1.5s var(--ease), filter 1.5s var(--ease),
+              box-shadow 1.5s var(--ease), background 1.5s var(--ease);
 }
 .card--quote.is-spot {
   opacity: 1;
   transform: none;
+  filter: none;
   background: var(--glass-strong);
   box-shadow: 0 6px 22px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(var(--neon), 0.35), 0 0 18px rgba(var(--neon), 0.18);
 }
@@ -252,10 +323,32 @@ main { position: relative; min-height: 0; }
 /* 페이지 넘김 점 */
 .dots { display: flex; flex-direction: column; align-items: center; gap: 22px; margin-top: 30px; }
 .dot {
+  position: relative;
   width: 18px; height: 18px;
   border-radius: 50%;
-  transition: transform 0.2s var(--ease), opacity 0.2s;
+  transition: transform 0.25s var(--ease), opacity 0.25s, box-shadow 0.25s;
   opacity: 0.6;
+}
+.dot:active { transform: scale(0.85); }
+/* 누른 점에서 퍼지는 부드러운 고리 */
+.dot.is-pressed::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  animation: dot-ripple 0.6s var(--ease) forwards;
+  pointer-events: none;
+}
+.dot.is-pressed { animation: dot-pop 0.35s var(--ease); }
+@keyframes dot-ripple {
+  from { transform: scale(1); opacity: 0.9; }
+  to   { transform: scale(2.4); opacity: 0; }
+}
+@keyframes dot-pop {
+  0%   { transform: scale(0.8); }
+  60%  { transform: scale(1.2); }
+  100% { transform: scale(1.12); }
 }
 .dots--dark  .dot { background: #262626; }
 .dots--light .dot { background: var(--paper); }
@@ -286,15 +379,23 @@ main { position: relative; min-height: 0; }
   width: 100%;
   border: none;
   outline: none;
-  background: var(--paper);
-  color: var(--ink);
+  background: var(--input-glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  color: var(--input-text);
+  caret-color: #fff;
   font: inherit;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+  transition: background 0.3s var(--ease);
 }
+.editor__title:focus,
+.editor__text:focus { background: rgba(0, 0, 0, 0.32); }
+.editor__title::placeholder { color: rgba(255, 255, 255, 0.5); }
 .editor__title {
   padding: 10px 16px;
   font-size: 16px;
   font-weight: 700;
-  border-bottom: 1px solid #e6e6e6;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.15);
 }
 .editor__text {
   flex: 1;
@@ -302,10 +403,10 @@ main { position: relative; min-height: 0; }
   font-size: 15px;
   line-height: 1.8;
   resize: none;
-  border-left: 6px solid #d0d0d0;   /* 시안의 왼쪽 세로 줄 */
+  border-left: 6px solid rgba(255, 255, 255, 0.25);   /* 시안의 왼쪽 세로 줄 */
 }
 .editor__text::placeholder {
-  color: #9a9a9a;
+  color: rgba(255, 255, 255, 0.5);
   font-style: italic;
   text-align: center;
 }

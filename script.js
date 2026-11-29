@@ -228,6 +228,9 @@ setInterval(updateClock, 1000);
 // =========================================================
 // 페이지 넘김 점(dots) — 명언 카드와 이전 일기 카드가 함께 사용
 // =========================================================
+// 점은 다시 그려지므로, 방금 누른 점 번호를 기억했다가 새 점에 클릭 효과를 붙임
+let pressedDot = null;
+
 function renderDots(container, pageCount, currentPage, onSelect) {
   container.innerHTML = "";
   if (pageCount <= 1) return; // 한 페이지뿐이면 점을 숨김
@@ -235,9 +238,15 @@ function renderDots(container, pageCount, currentPage, onSelect) {
     const dot = document.createElement("button");
     dot.className = "dot" + (i === currentPage ? " is-active" : "");
     dot.setAttribute("aria-label", `${i + 1}페이지`);
+    if (pressedDot && pressedDot.container === container && pressedDot.index === i) {
+      dot.classList.add("is-pressed"); // 퍼지는 고리 + 톡 튀는 효과 (style.css)
+      dot.addEventListener("animationend", () => dot.classList.remove("is-pressed"), { once: true });
+    }
     dot.addEventListener("click", () => {
       sfx.click();
+      pressedDot = { container, index: i };
       onSelect(i);
+      pressedDot = null;
     });
     container.appendChild(dot);
   }
@@ -448,7 +457,7 @@ function resetEditor() {
   saveBtn.textContent = "Save";
   setStatus("");
   store.remove(KEYS.draft);
-  renderEntries();
+  markEditing();
 }
 
 // 일기를 작성 영역으로 불러옴
@@ -459,7 +468,7 @@ function loadEntry(entry) {
   saveBtn.textContent = "Update";
   setStatus(`${formatDate(new Date(entry.createdAt))}의 일기를 수정 중`);
   sfx.click();
-  renderEntries();
+  markEditing();
   textEl.focus();
 }
 
@@ -501,6 +510,7 @@ function saveEntry() {
 
   entryPage = 0;
   resetEditor();
+  renderEntries({ animate: true });
 }
 
 saveBtn.addEventListener("click", saveEntry);
@@ -564,13 +574,14 @@ function deleteEntry(id) {
   if (editingId === id) resetEditor();
   const pageCount = Math.max(1, Math.ceil(entries.length / ENTRIES_PER_PAGE));
   entryPage = Math.min(entryPage, pageCount - 1);
-  renderEntries();
+  renderEntries({ animate: true });
 }
 
 function createEntryCard(entry, index) {
   const card = document.createElement("article");
   card.className = "card card--light card--entry" + (entry.id === editingId ? " is-editing" : "");
-  card.style.animationDelay = `${index * 0.06}s`;
+  card.dataset.id = entry.id;
+  card.style.animationDelay = `${index * 0.12}s`; // 위 카드부터 차례로 내려옴
   card.tabIndex = 0;
   card.title = "클릭하면 작성 영역에서 다시 열어요";
 
@@ -588,7 +599,7 @@ function createEntryCard(entry, index) {
   body.className = "card__body card__body--clamp";
   body.textContent = entry.content;
 
-  // 삭제 버튼: 한 번 누르면 "삭제?"로 바뀌고, 2.5초 안에 한 번 더 누르면 삭제
+  // 삭제 버튼: 한 번 누르면 "정말 삭제하시겠습니까?"로 바뀌고, 3초 안에 한 번 더 누르면 삭제
   const del = document.createElement("button");
   del.className = "card__delete";
   del.textContent = "×";
@@ -600,15 +611,23 @@ function createEntryCard(entry, index) {
     } else {
       sfx.click();
       del.classList.add("is-confirm");
-      del.textContent = "삭제?";
+      del.textContent = "정말 삭제하시겠습니까?";
       setTimeout(() => {
         del.classList.remove("is-confirm");
         del.textContent = "×";
-      }, 2500);
+      }, 3000);
     }
   });
 
-  card.append(del, meta, body);
+  // 호버 시 그려지는 빨간 네온 테두리 선 4개 (style.css의 .card__line)
+  const lines = ["right", "top", "left", "bottom"].map((side) => {
+    const line = document.createElement("span");
+    line.className = `card__line card__line--${side}`;
+    line.setAttribute("aria-hidden", "true");
+    return line;
+  });
+
+  card.append(...lines, del, meta, body);
   card.addEventListener("click", () => loadEntry(entry));
   card.addEventListener("keydown", (e) => {
     if (e.key === "Enter") loadEntry(entry);
@@ -616,9 +635,22 @@ function createEntryCard(entry, index) {
   return card;
 }
 
-function renderEntries() {
+// 수정 중인 카드 표시만 갱신
+function markEditing() {
+  document.querySelectorAll("#entry-list .card--entry").forEach((card) => {
+    card.classList.toggle("is-editing", card.dataset.id === editingId);
+  });
+}
+
+// animate: true면 카드가 위에서 천천히 내려오며 나타남 (페이지 넘김, 저장, 삭제, 처음 열 때)
+function renderEntries({ animate = false } = {}) {
   const list = $("entry-list");
   list.innerHTML = "";
+  list.classList.remove("is-dropping");
+  if (animate) {
+    void list.offsetWidth; // 애니메이션을 처음부터 다시 재생
+    list.classList.add("is-dropping");
+  }
 
   if (entries.length === 0) {
     const empty = document.createElement("article");
@@ -638,7 +670,7 @@ function renderEntries() {
 
   renderDots($("entry-dots"), pageCount, entryPage, (page) => {
     entryPage = page;
-    renderEntries();
+    renderEntries({ animate: true });
   });
 }
 
@@ -698,7 +730,7 @@ $("upload-input").addEventListener("change", (e) => {
     setStatus(`"${file.name}"을 불러왔어요. Save를 눌러 저장하세요`);
     sfx.click();
     saveDraft();
-    renderEntries();
+    markEditing();
   };
   reader.onerror = () => setStatus("파일을 읽지 못했어요");
   reader.readAsText(file, "utf-8");
@@ -1082,5 +1114,5 @@ document.addEventListener("keydown", (e) => {
 
 // ---------- 시작 ----------
 restoreDraft();
-renderEntries();
+renderEntries({ animate: true });
 restoreBackground();
