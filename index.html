@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>디지털 일기장</title>
+  <!-- 웹폰트 (가벼운 CDN 허용) -->
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- ===== 배경 영상 레이어 (두 화면 공통) ===== -->
+  <div id="bg-layer" aria-hidden="true">
+    <video id="bg-video" muted loop playsinline></video>   <!-- mp4 등 직접 링크용 -->
+    <div id="bg-youtube"></div>                            <!-- YouTube IFrame API용 자리 -->
+    <div id="bg-dim"></div>                                <!-- 밝기 조절용 어두운 막 -->
+  </div>
+
+  <!-- ===== 상단 탭 ===== -->
+  <nav class="tabs" role="tablist">
+    <button class="tab is-active" role="tab" data-target="writing" aria-selected="true">Writing</button>
+    <button class="tab" role="tab" data-target="background" aria-selected="false">Background</button>
+  </nav>
+
+  <main>
+    <!-- ===================== Writing 화면 ===================== -->
+    <section id="writing" class="screen is-active" role="tabpanel">
+
+      <!-- 왼쪽: 명언 카드 -->
+      <aside class="side side--left">
+        <!-- script.js가 QUOTES 배열로 카드를 채움 -->
+        <div class="card-list" id="quote-list"></div>
+        <div class="dots dots--dark" id="quote-dots" aria-label="명언 넘기기"></div>
+      </aside>
+
+      <!-- 가운데: 일기 작성 영역 -->
+      <div class="editor">
+        <p class="editor__prompt" id="writing-prompt">오늘 하루, 마음에 남은 장면 하나를 적어볼까요?</p>
+        <input class="editor__title" id="diary-title" type="text" placeholder="제목" maxlength="40" />
+        <textarea class="editor__text" id="diary-text" placeholder="You can write dialogue here."></textarea>
+        <div class="editor__actions">
+          <div class="editor__file">
+            <button class="btn" id="save-btn" title="저장 (Ctrl+S)">Save</button>
+            <button class="btn btn--ghost" id="new-btn" title="새 일기 쓰기">New</button>
+            <span class="editor__status" id="editor-status"></span>
+          </div>
+          <div class="editor__file">
+            <button class="btn btn--ghost" id="download-btn" title="txt로 내려받기">Download</button>
+            <label class="btn btn--ghost" title="txt 불러오기">
+              Upload<input type="file" id="upload-input" accept=".txt,text/plain" hidden />
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- 오른쪽: 이전 일기 카드 -->
+      <aside class="side side--right">
+        <!-- script.js가 localStorage의 일기로 카드를 채움 -->
+        <div class="card-list" id="entry-list"></div>
+        <div class="dots dots--light" id="entry-dots" aria-label="이전 일기 넘기기"></div>
+      </aside>
+    </section>
+
+    <!-- ===================== Background 화면 ===================== -->
+    <section id="background" class="screen" role="tabpanel">
+      <div class="player">
+        <button class="play-btn" id="play-btn" aria-label="재생">
+          <svg viewBox="0 0 24 24" class="icon-play"><path d="M8 5v14l11-7z" /></svg>
+          <svg viewBox="0 0 24 24" class="icon-pause"><path d="M7 5h4v14H7zM13 5h4v14h-4z" /></svg>
+        </button>
+
+        <div class="progress">
+          <input type="range" id="progress-bar" min="0" max="100" value="0" step="0.1" aria-label="재생 위치" />
+          <div class="progress__time">
+            <span id="time-current">0:00</span>
+            <span id="time-total">0:00</span>
+          </div>
+        </div>
+
+        <div class="controls">
+          <form class="url-form" id="url-form">
+            <input type="url" id="url-input" placeholder="Type the URL you want to post as background" />
+          </form>
+          <p class="url-message" id="url-message" role="status"></p>
+          <div class="sliders">
+            <label class="slider">
+              <span>Lighting</span>
+              <input type="range" id="lighting" min="0" max="100" value="70" />
+            </label>
+            <label class="slider">
+              <span>Sound</span>
+              <input type="range" id="sound" min="0" max="100" value="50" />
+            </label>
+            <label class="slider">
+              <span>Effects</span>
+              <input type="range" id="effects" min="0" max="100" value="60" />
+            </label>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===== 하단 날짜/시간 바 ===== -->
+  <footer class="statusbar">
+    <span id="clock-date">2026. 12. 26</span>
+    <span id="clock-time">PM 14:23</span>
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>
