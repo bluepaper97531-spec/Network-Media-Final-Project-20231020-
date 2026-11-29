@@ -366,13 +366,17 @@ input[type="range"]::-moz-range-thumb {
 
 /* ---------- 좁은 화면 ---------- */
 @media (max-width: 900px) {
-  body { overflow: auto; }
-  .screen { position: static; display: none; }
-  .screen.is-active { display: grid; }
-  #background.is-active { display: flex; }
+  html, body { height: auto; }
+  body { display: block; min-height: 100vh; overflow: auto; }
+  .tabs { display: flex; width: max-content; margin: 18px auto 0; }
+  .screen { position: static; }
+  /* #writing/#background의 display 지정보다 우선해서 비활성 화면을 숨김 */
+  .screen:not(.is-active) { display: none !important; }
+  .statusbar { position: sticky; bottom: 0; }
   #writing { grid-template-columns: 1fr; }
   .side { padding-top: 0; }
   .side--right { order: 3; }
   .dots { flex-direction: row; justify-content: center; margin-top: 0; }
-  .editor { min-height: 60vh; }
+  .editor { height: auto; min-height: 60vh; }
+  #background { min-height: calc(100vh - 90px); }
 }
