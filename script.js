@@ -47,14 +47,49 @@ const KEYS = {
 };
 
 // =========================================================
-// 효과음 — 음원 파일 없이 Web Audio API로 직접 합성
-// (저작권 걱정 없음, 파일 로딩 없음)
-// 사용: sfx.type() / sfx.save() / sfx.tab() / sfx.open() / sfx.remove() / sfx.error() / sfx.tick()
+// 효과음
+// - 버튼/카드 클릭, 저장, 탭 전환, 삭제·오류, 명언 갱신: 레인월드 UI 효과음 (assets/sfx)
+//   Sound effects: Rain World © Videocult — 과제용 비상업적 사용, 출처 표기
+// - 타자 소리: Web Audio API로 직접 합성 (짧고 빨라야 해서)
+// 사용: sfx.click() / sfx.save() / sfx.tab() / sfx.error() / sfx.remove() / sfx.quote() / sfx.type()
 // =========================================================
 const sfx = (() => {
+  const SAMPLES = {
+    click1: "assets/sfx/click1.mp3", // UIWood1
+    click2: "assets/sfx/click2.mp3", // UIWood2
+    click3: "assets/sfx/click3.mp3", // UIWood3
+    click4: "assets/sfx/click4.mp3", // UIWood4
+    click5: "assets/sfx/click5.mp3", // UIWood5
+    save: "assets/sfx/save.mp3",     // UIArp
+    tab: "assets/sfx/tab.mp3",       // UIPitch1
+    quote: "assets/sfx/quote.mp3",   // UIPitch2
+    error: "assets/sfx/error.mp3",   // UIMetal3
+  };
+  const rawData = {};  // 내려받은 원본 데이터 (ArrayBuffer)
+  const buffers = {};  // 재생 가능한 형태로 풀어둔 소리 (AudioBuffer)
+
   let ctx = null;
   let master = null;
   let volume = 0.6; // 0~1, Effects 슬라이더로 조절
+
+  // 페이지가 열리면 소리 파일을 미리 받아 둠 (첫 클릭 때 지연이 없도록)
+  // file://로 열면 fetch가 막힐 수 있음 → 그때는 아래 fallbackPlay로 재생
+  Object.entries(SAMPLES).forEach(([name, url]) => {
+    fetch(url)
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject()))
+      .then((data) => {
+        rawData[name] = data;
+        if (ctx) decode(name);
+      })
+      .catch(() => {});
+  });
+
+  function decode(name) {
+    const data = rawData[name];
+    if (!data || buffers[name]) return;
+    delete rawData[name];
+    ctx.decodeAudioData(data).then((buf) => (buffers[name] = buf)).catch(() => {});
+  }
 
   // AudioContext는 사용자가 처음 클릭/입력한 뒤에만 소리를 낼 수 있음
   function ensure() {
@@ -65,102 +100,94 @@ const sfx = (() => {
       master = ctx.createGain();
       master.gain.value = volume;
       master.connect(ctx.destination);
+      Object.keys(rawData).forEach(decode);
     }
     if (ctx.state === "suspended") ctx.resume();
     return ctx;
   }
 
-  // 부드러운 종소리 한 음 (사인파 + 약한 배음, 천천히 사라짐)
-  function bell(freq, { delay = 0, duration = 1.4, gain = 0.18 } = {}) {
-    if (!ensure() || volume === 0) return;
-    const t = ctx.currentTime + delay;
-    const env = ctx.createGain();
-    env.gain.setValueAtTime(0, t);
-    env.gain.linearRampToValueAtTime(gain, t + 0.015);
-    env.gain.exponentialRampToValueAtTime(0.0001, t + duration);
-    env.connect(master);
-    [[1, 1], [2, 0.25], [3, 0.08]].forEach(([mult, amp]) => {
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.value = freq * mult;
-      g.gain.value = amp;
-      osc.connect(g).connect(env);
-      osc.start(t);
-      osc.stop(t + duration + 0.05);
-    });
+  function fallbackPlay(name, gain) {
+    const audio = new Audio(SAMPLES[name]);
+    audio.volume = Math.min(1, volume * gain);
+    audio.play().catch(() => {});
   }
 
-  // 필터를 거친 짧은 잡음 (타자 소리, 바람 소리 등에 사용)
-  function noise({ duration = 0.04, gain = 0.05, freq = 2500, q = 1, sweepTo = null, type = "bandpass" } = {}) {
+  // 소리 파일 재생 (rate: 재생 속도 — 살짝 바꾸면 매번 미묘하게 다르게 들림)
+  function sample(name, { gain = 1, rate = 1 } = {}) {
+    if (volume === 0) return;
+    if (!ensure()) return fallbackPlay(name, gain);
+    const buf = buffers[name];
+    if (!buf) return fallbackPlay(name, gain);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = rate;
+    const g = ctx.createGain();
+    g.gain.value = gain;
+    src.connect(g).connect(master);
+    src.start();
+  }
+
+  // 타자 소리: 필터를 거친 아주 짧은 잡음 + 낮은 '톡'
+  function typeTick() {
     if (!ensure() || volume === 0) return;
     const t = ctx.currentTime;
+    const duration = 0.045;
     const len = Math.ceil(ctx.sampleRate * duration);
     const buf = ctx.createBuffer(1, len, ctx.sampleRate);
     const data = buf.getChannelData(0);
     for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
 
-    const src = ctx.createBufferSource();
-    src.buffer = buf;
+    const noise = ctx.createBufferSource();
+    noise.buffer = buf;
     const filter = ctx.createBiquadFilter();
-    filter.type = type;
-    filter.frequency.setValueAtTime(freq, t);
-    if (sweepTo) filter.frequency.exponentialRampToValueAtTime(sweepTo, t + duration);
-    filter.Q.value = q;
+    filter.type = "bandpass";
+    filter.frequency.value = 1500 + Math.random() * 1200;
+    filter.Q.value = 1.8;
     const env = ctx.createGain();
     env.gain.setValueAtTime(0, t);
-    env.gain.linearRampToValueAtTime(gain, t + Math.min(0.005, duration / 4));
+    env.gain.linearRampToValueAtTime(0.22, t + 0.003);
     env.gain.exponentialRampToValueAtTime(0.0001, t + duration);
-    src.connect(filter).connect(env).connect(master);
-    src.start(t);
-  }
+    noise.connect(filter).connect(env).connect(master);
+    noise.start(t);
 
-  // 낮게 떨어지는 짧은 음 (삭제/오류용)
-  function drop(from, to, { duration = 0.25, gain = 0.12 } = {}) {
-    if (!ensure() || volume === 0) return;
-    const t = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const env = ctx.createGain();
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(from, t);
-    osc.frequency.exponentialRampToValueAtTime(to, t + duration);
-    env.gain.setValueAtTime(gain, t);
-    env.gain.exponentialRampToValueAtTime(0.0001, t + duration);
-    osc.connect(env).connect(master);
-    osc.start(t);
-    osc.stop(t + duration + 0.05);
+    const thump = ctx.createOscillator();
+    const tEnv = ctx.createGain();
+    thump.frequency.setValueAtTime(320 + Math.random() * 60, t);
+    thump.frequency.exponentialRampToValueAtTime(140, t + 0.05);
+    tEnv.gain.setValueAtTime(0.12, t);
+    tEnv.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
+    thump.connect(tEnv).connect(master);
+    thump.start(t);
+    thump.stop(t + 0.08);
   }
 
   let lastType = 0;
+  let lastClick = 0;
   return {
     unlock: ensure,
     setVolume(v) {
       volume = Math.max(0, Math.min(1, v));
       if (master) master.gain.value = volume;
     },
-    // 키 입력: 아주 작은 '톡' 소리 (너무 잦으면 건너뜀)
+    // 버튼·카드 클릭: Wood 1~5 중 무작위
+    click() {
+      const now = performance.now();
+      if (now - lastClick < 60) return; // 한 번의 동작에 두 번 울리지 않게
+      lastClick = now;
+      sample(`click${1 + Math.floor(Math.random() * 5)}`, { gain: 0.8, rate: 0.97 + Math.random() * 0.06 });
+    },
+    save() { sample("save", { gain: 0.9 }); },
+    tab() { sample("tab", { gain: 0.7 }); },
+    quote() { sample("quote", { gain: 0.45 }); }, // 글 쓰는 중에 울리므로 작게
+    error() { sample("error", { gain: 0.9 }); },
+    remove() { sample("error", { gain: 0.9, rate: 0.85 }); },
+    // 키 입력 (너무 잦으면 건너뜀)
     type() {
       const now = performance.now();
-      if (now - lastType < 45) return;
+      if (now - lastType < 40) return;
       lastType = now;
-      noise({ duration: 0.035, gain: 0.035, freq: 1800 + Math.random() * 1400, q: 2.5 });
+      typeTick();
     },
-    // 저장 완료: 위로 올라가는 세 음 종소리 (C장조 9화음 일부)
-    save() {
-      bell(523.25, { gain: 0.14 });                 // C5
-      bell(659.25, { delay: 0.11, gain: 0.12 });    // E5
-      bell(987.77, { delay: 0.22, gain: 0.11, duration: 2.2 }); // B5
-    },
-    // 화면 전환: 부드러운 바람 소리
-    tab() { noise({ duration: 0.28, gain: 0.05, freq: 500, sweepTo: 2200, q: 0.8 }); },
-    // 카드 열기 / 새 글
-    open() { bell(783.99, { gain: 0.08, duration: 0.9 }); }, // G5
-    // 페이지 넘김 점
-    tick() { noise({ duration: 0.02, gain: 0.04, freq: 3500, q: 4 }); },
-    // 삭제
-    remove() { drop(420, 140, { duration: 0.3, gain: 0.1 }); },
-    // 빈 글 저장 등 오류
-    error() { drop(220, 150, { duration: 0.18, gain: 0.12 }); },
   };
 })();
 
@@ -209,7 +236,7 @@ function renderDots(container, pageCount, currentPage, onSelect) {
     dot.className = "dot" + (i === currentPage ? " is-active" : "");
     dot.setAttribute("aria-label", `${i + 1}페이지`);
     dot.addEventListener("click", () => {
-      sfx.tick();
+      sfx.click();
       onSelect(i);
     });
     container.appendChild(dot);
@@ -218,63 +245,135 @@ function renderDots(container, pageCount, currentPage, onSelect) {
 
 // =========================================================
 // 명언 카드 (왼쪽)
+// 5개를 보여주고, 위에서부터 하나씩 스포트라이트(나머지는 흐리게)
+//   1~4번째: 15초씩 → 5번째: 30초 → 새 명언 5개로 교체 (한 바퀴 90초)
+// 글쓰기·일기·마음을 주제로, 출처가 확인되는 문장만 골라 번역해 넣음
 // =========================================================
 const QUOTES = [
-  { author: "어니스트 헤밍웨이", text: "해야 할 일은 단 하나의 진실된 문장을 쓰는 것이다.\n당신이 아는 가장 진실된 문장을 써라." },
-  { author: "매튜 매커너히", text: "기억하기 위해 적은 적은 없다.\n털어버리고 가벼워지기 위해 적었다." },
-  { author: "안네 프랑크", text: "종이는 사람보다 참을성이 있다." },
-  { author: "플래너리 오코너", text: "나는 내가 무슨 말을 하는지 읽어보기 전까지는\n내가 무슨 생각을 하는지 모른다." },
-  { author: "오스카 와일드", text: "나는 일기장 없이는 여행하지 않는다.\n기차 안에서는 늘 자극적인 읽을거리가 있어야 하니까." },
-  { author: "조앤 디디온", text: "나는 내가 무엇을 생각하는지,\n무엇을 보고 있는지 알아내기 위해 쓴다." },
+  { author: "어니스트 헤밍웨이", source: "『파리는 날마다 축제』", text: "해야 할 일은 진실한 문장 하나를 쓰는 것뿐이다. 네가 아는 가장 진실한 문장을 써라." },
+  { author: "매튜 매커너히", source: "『그린라이트』", text: "나는 기억하려고 적은 적이 없다. 잊기 위해 적었다." },
+  { author: "안네 프랑크", source: "『안네의 일기』 1942.6.20", text: "종이는 사람보다 참을성이 있다." },
+  { author: "안네 프랑크", source: "「주라!」 1944", text: "세상을 더 낫게 만드는 일을 시작하기 위해 한순간도 기다릴 필요가 없다니, 얼마나 멋진 일인가." },
+  { author: "플래너리 오코너", source: "편지 모음 『존재의 습관』", text: "나는 내가 한 말을 눈으로 보기 전까지는 내가 무슨 생각을 하는지 잘 모른다." },
+  { author: "오스카 와일드", source: "『진지함의 중요성』", text: "나는 일기장 없이는 여행하지 않는다. 기차 안에서는 늘 자극적인 읽을거리가 있어야 하니까." },
+  { author: "조앤 디디온", source: "「나는 왜 쓰는가」", text: "나는 오로지 내가 무엇을 생각하는지, 무엇을 보고 있는지 알아내기 위해 쓴다." },
+  { author: "아나이스 닌", source: "『아나이스 닌의 일기』 5권", text: "우리는 삶을 두 번 맛보기 위해 쓴다. 그 순간에 한 번, 돌아보며 또 한 번." },
+  { author: "수전 손택", source: "일기 『다시 태어나다』", text: "일기 속에서 나는 누구에게보다 솔직하게 나를 드러낼 뿐 아니라, 나 자신을 만들어 간다." },
+  { author: "버지니아 울프", source: "일기, 1933", text: "나는 계속 모험하고, 변하고, 마음과 눈을 열 것이다. 틀에 찍혀 굳어지기를 거부하면서." },
+  { author: "마르쿠스 아우렐리우스", source: "『명상록』 5권", text: "영혼은 생각의 빛깔로 물든다." },
+  { author: "마르쿠스 아우렐리우스", source: "『명상록』 7권", text: "행복한 삶에 필요한 것은 아주 적다. 그것은 모두 네 안에, 네가 생각하는 방식 안에 있다." },
+  { author: "쇠렌 키르케고르", source: "일기, 1843", text: "삶은 뒤돌아볼 때 이해되지만, 앞을 향해 살아야 한다." },
+  { author: "랄프 왈도 에머슨", source: "『사회와 고독』", text: "매일이 한 해 중 가장 좋은 날이라는 것을 마음에 새겨라." },
+  { author: "헨리 데이비드 소로", source: "일기, 1851", text: "살기 위해 일어서 본 적도 없으면서 쓰려고 앉는 것은 얼마나 헛된가." },
+  { author: "프란츠 카프카", source: "오스카 폴락에게 보낸 편지, 1904", text: "책은 우리 안의 얼어붙은 바다를 깨는 도끼여야 한다." },
+  { author: "조라 닐 허스턴", source: "『길 위의 먼지 자국』", text: "말하지 못한 이야기를 품고 있는 것만큼 괴로운 일은 없다." },
+  { author: "레이 브래드버리", source: "『글쓰기의 선』", text: "현실이 너를 무너뜨리지 못하도록, 글쓰기에 취해 있어라." },
+  { author: "앤 라모트", source: "『쓰기의 감각』", text: "좋은 글은 거의 모두 형편없는 첫 시도에서 시작된다." },
+  { author: "실비아 플라스", source: "『엄마에게 보낸 편지』", text: "삶의 모든 것은 글로 쓸 수 있다. 해낼 배짱과 즉흥으로 상상할 힘만 있다면." },
+  { author: "알베르 카뮈", source: "「티파사로의 귀환」", text: "한겨울에, 나는 마침내 내 안에 꺾이지 않는 여름이 있다는 것을 알았다." },
+  { author: "노자", source: "『도덕경』 64장", text: "천 리 길도 한 걸음에서 시작된다." },
+  { author: "세네카", source: "『루킬리우스에게 보내는 편지』", text: "살아 있는 한, 어떻게 살아야 하는지 계속 배워라." },
+  { author: "에픽테토스", source: "『엥케이리디온』", text: "사람을 괴롭히는 것은 일 그 자체가 아니라, 그 일에 대한 생각이다." },
+  { author: "빅터 프랭클", source: "『죽음의 수용소에서』", text: "더 이상 상황을 바꿀 수 없을 때, 우리는 우리 자신을 바꾸라는 도전을 받는다." },
+  { author: "라이너 마리아 릴케", source: "『젊은 시인에게 보내는 편지』", text: "당신 안으로 들어가십시오. 당신에게 쓰라고 명하는 그 이유를 찾으십시오." },
+  { author: "빈센트 반 고흐", source: "테오에게 보낸 편지, 1882", text: "위대한 일은 충동으로 되는 것이 아니라, 작은 일들이 모여 이루어진다." },
+  { author: "미셸 드 몽테뉴", source: "『수상록』 「고독에 대하여」", text: "세상에서 가장 중요한 일은 자기 자신에게 속하는 법을 아는 것이다." },
 ];
-const QUOTES_PER_PAGE = 2;
-let quotePage = 0;
 
-function renderQuotes() {
-  const list = $("quote-list");
-  const pageCount = Math.ceil(QUOTES.length / QUOTES_PER_PAGE);
-  const start = quotePage * QUOTES_PER_PAGE;
+const QUOTES_PER_SET = 5;
+const SPOT_MS = 15000;      // 1~4번째 스포트라이트 시간
+const LAST_SPOT_MS = 30000; // 5번째가 켜진 뒤 교체까지
 
-  list.innerHTML = "";
-  QUOTES.slice(start, start + QUOTES_PER_PAGE).forEach((q, i) => {
-    const card = document.createElement("article");
-    card.className = "card card--dark";
-    card.style.animationDelay = `${i * 0.08}s`;
-
-    const meta = document.createElement("p");
-    meta.className = "card__meta";
-    const author = document.createElement("span");
-    author.className = "card__author";
-    author.textContent = q.author;
-    meta.appendChild(author);
-
-    const body = document.createElement("p");
-    body.className = "card__body";
-    body.textContent = `"${q.text}"`;
-    body.style.whiteSpace = "pre-line"; // \n 줄바꿈 표시
-
-    card.append(meta, body);
-    list.appendChild(card);
-  });
-
-  renderDots($("quote-dots"), pageCount, quotePage, (page) => {
-    quotePage = page;
-    renderQuotes();
-    restartQuoteTimer();
-  });
-}
-
-// 20초마다 다음 명언으로 자동 넘김 (사용자가 넘기면 타이머 재시작)
+let quoteDeck = [];   // 아직 안 보여준 명언 (섞어 둔 순서)
+let quoteSet = [];    // 지금 화면의 5개
+let quoteSpot = 0;    // 지금 밝은 카드 번호 (0~4)
 let quoteTimer;
-function restartQuoteTimer() {
-  clearInterval(quoteTimer);
-  quoteTimer = setInterval(() => {
-    quotePage = (quotePage + 1) % Math.ceil(QUOTES.length / QUOTES_PER_PAGE);
-    renderQuotes();
-  }, 20000);
+
+function shuffle(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
 }
-renderQuotes();
-restartQuoteTimer();
+
+// 다음 5개 뽑기: 전체를 한 번씩 다 보여준 뒤에야 다시 섞어서 반복
+function nextQuoteSet() {
+  const set = [];
+  while (set.length < QUOTES_PER_SET) {
+    if (quoteDeck.length === 0) {
+      // 방금 화면에 있던 명언이 곧바로 다시 나오지 않게 뒤로 보냄
+      const recent = new Set(quoteSet);
+      const fresh = shuffle(QUOTES.filter((q) => !recent.has(q)));
+      quoteDeck = fresh.concat(shuffle(QUOTES.filter((q) => recent.has(q))));
+    }
+    const q = quoteDeck.shift();
+    if (!set.includes(q)) set.push(q);
+  }
+  return set;
+}
+
+function createQuoteCard(q, i) {
+  const card = document.createElement("article");
+  card.className = "card card--dark card--quote";
+  card.style.animationDelay = `${i * 0.08}s`;
+  card.title = `${q.author}, ${q.source}`;
+
+  const meta = document.createElement("p");
+  meta.className = "card__meta";
+  const author = document.createElement("span");
+  author.className = "card__author";
+  author.textContent = q.author;
+  meta.appendChild(author);
+
+  const body = document.createElement("p");
+  body.className = "card__body";
+  body.textContent = `"${q.text}"`;
+
+  card.append(meta, body);
+  return card;
+}
+
+function updateQuoteSpot() {
+  [...$("quote-list").children].forEach((card, i) => {
+    const on = i === quoteSpot;
+    card.classList.toggle("is-spot", on);
+    card.setAttribute("aria-hidden", !on); // 화면 낭독기는 밝은 카드만 읽음
+  });
+}
+
+function showNewQuoteSet({ withSound = true } = {}) {
+  const list = $("quote-list");
+  quoteSet = nextQuoteSet();
+  quoteSpot = 0;
+  list.innerHTML = "";
+  quoteSet.forEach((q, i) => list.appendChild(createQuoteCard(q, i)));
+  updateQuoteSpot();
+  if (withSound && !document.hidden) sfx.quote();
+  scheduleQuoteStep();
+}
+
+function scheduleQuoteStep() {
+  clearTimeout(quoteTimer);
+  const isLast = quoteSpot === QUOTES_PER_SET - 1;
+  quoteTimer = setTimeout(() => {
+    if (isLast) {
+      // 기존 카드가 사라진 뒤 새 카드가 나타나도록
+      $("quote-list").classList.add("is-leaving");
+      setTimeout(() => {
+        $("quote-list").classList.remove("is-leaving");
+        showNewQuoteSet();
+      }, 600);
+    } else {
+      quoteSpot++;
+      updateQuoteSpot();
+      scheduleQuoteStep();
+    }
+  }, isLast ? LAST_SPOT_MS : SPOT_MS);
+}
+
+showNewQuoteSet({ withSound: false });
 
 // =========================================================
 // 일기 작성 영역 요소
@@ -359,7 +458,7 @@ function loadEntry(entry) {
   textEl.value = entry.content;
   saveBtn.textContent = "Update";
   setStatus(`${formatDate(new Date(entry.createdAt))}의 일기를 수정 중`);
-  sfx.open();
+  sfx.click();
   renderEntries();
   textEl.focus();
 }
@@ -407,7 +506,7 @@ function saveEntry() {
 saveBtn.addEventListener("click", saveEntry);
 $("new-btn").addEventListener("click", () => {
   resetEditor();
-  sfx.open();
+  sfx.click();
   setPrompt(PROMPTS[promptIndex]);
   textEl.focus();
 });
@@ -499,6 +598,7 @@ function createEntryCard(entry, index) {
     if (del.classList.contains("is-confirm")) {
       deleteEntry(entry.id);
     } else {
+      sfx.click();
       del.classList.add("is-confirm");
       del.textContent = "삭제?";
       setTimeout(() => {
@@ -568,7 +668,7 @@ $("download-btn").addEventListener("click", () => {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   setStatus("txt 파일로 내려받았어요");
-  sfx.open();
+  sfx.click();
 });
 
 $("upload-input").addEventListener("change", (e) => {
@@ -596,7 +696,7 @@ $("upload-input").addEventListener("change", (e) => {
     titleEl.value = title;
     textEl.value = body.join("\n").trimEnd();
     setStatus(`"${file.name}"을 불러왔어요. Save를 눌러 저장하세요`);
-    sfx.open();
+    sfx.click();
     saveDraft();
     renderEntries();
   };
@@ -832,6 +932,7 @@ async function setBackground(url, { save = true } = {}) {
 
 $("url-form").addEventListener("submit", (e) => {
   e.preventDefault();
+  sfx.click();
   setBackground(urlInput.value);
 });
 
@@ -843,6 +944,7 @@ function updatePlayButton() {
 }
 
 playBtn.addEventListener("click", () => {
+  sfx.click();
   if (!activeBackend) {
     showUrlMessage("먼저 배경으로 쓸 영상 주소를 넣어주세요.", true);
     urlInput.focus();
@@ -919,7 +1021,7 @@ effectsEl.addEventListener("input", () => {
   sfx.setVolume(settings.effects / 100);
   saveSettings();
 });
-effectsEl.addEventListener("change", () => sfx.open()); // 놓았을 때 크기 미리 듣기
+effectsEl.addEventListener("change", () => sfx.click()); // 놓았을 때 크기 미리 듣기
 
 // 페이지 어디든 처음 클릭하거나 키를 누르면 그때부터 소리를 켬
 function unlockSound() {
@@ -939,13 +1041,44 @@ function restoreBackground() {
   sfx.setVolume(settings.effects / 100);
   applyLighting();
   videoEl.classList.add("is-hidden");
+  ytFrame().classList.add("is-hidden");
+  // 처음 들어왔을 때는 아무 영상도 재생하지 않음.
+  // 지난번 주소는 입력칸에만 채워 두어 Enter 한 번이면 다시 틀 수 있게 함.
   if (settings.url) {
     urlInput.value = settings.url;
-    setBackground(settings.url, { save: false });
+    showUrlMessage("지난번 배경 주소예요. Enter를 누르면 다시 재생해요.");
   } else {
     showUrlMessage(URL_HINT);
   }
 }
+
+// =========================================================
+// 영상 조작 모드 — 유튜브 광고의 '건너뛰기'를 직접 누를 수 있게 함
+// (유튜브 정책상 광고를 코드로 건너뛰거나 막을 수는 없음)
+// 켜면: UI를 숨기고, 영상이 잘리지 않게 화면 안에 다 보이도록 맞추고,
+//       영상이 클릭을 받도록 함. Esc나 '돌아가기'로 원래대로.
+// =========================================================
+const videoModeBtn = $("video-mode-btn");
+const videoModeExit = $("video-mode-exit");
+
+function setVideoMode(on) {
+  if (on && !activeBackend) {
+    showUrlMessage("먼저 배경 영상을 틀어주세요.", true);
+    sfx.error();
+    return;
+  }
+  document.body.classList.toggle("is-video-mode", on);
+  videoModeExit.hidden = !on;
+  sfx.click();
+  if (on) videoModeExit.focus();
+  else videoModeBtn.focus();
+}
+
+videoModeBtn.addEventListener("click", () => setVideoMode(true));
+videoModeExit.addEventListener("click", () => setVideoMode(false));
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && document.body.classList.contains("is-video-mode")) setVideoMode(false);
+});
 
 // ---------- 시작 ----------
 restoreDraft();

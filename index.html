@@ -30,9 +30,8 @@
 
       <!-- 왼쪽: 명언 카드 -->
       <aside class="side side--left">
-        <!-- script.js가 QUOTES 배열로 카드를 채움 -->
-        <div class="card-list" id="quote-list"></div>
-        <div class="dots dots--dark" id="quote-dots" aria-label="명언 넘기기"></div>
+        <!-- script.js가 QUOTES에서 5개를 골라 채우고, 15초마다 하나씩 스포트라이트 -->
+        <div class="card-list card-list--quotes" id="quote-list" aria-live="polite"></div>
       </aside>
 
       <!-- 가운데: 일기 작성 영역 -->
@@ -84,6 +83,10 @@
             <input type="url" id="url-input" placeholder="Type the URL you want to post as background" />
           </form>
           <p class="url-message" id="url-message" role="status"></p>
+          <div class="video-mode-row">
+            <button type="button" class="btn btn--ghost" id="video-mode-btn" title="UI를 숨기고 유튜브 화면을 직접 누를 수 있게 합니다">영상 조작</button>
+            <span class="video-mode-hint">광고가 나오면 눌러서 '건너뛰기'를 직접 누르세요.</span>
+          </div>
           <div class="sliders">
             <label class="slider">
               <span>Lighting</span>
@@ -98,10 +101,14 @@
               <input type="range" id="effects" min="0" max="100" value="60" />
             </label>
           </div>
+          <p class="credit">Sound effects: <cite>Rain World</cite> © Videocult</p>
         </div>
       </div>
     </section>
   </main>
+
+  <!-- ===== 영상 조작 모드에서만 보이는 복귀 버튼 ===== -->
+  <button type="button" class="btn video-exit" id="video-mode-exit" hidden>돌아가기 (Esc)</button>
 
   <!-- ===== 하단 날짜/시간 바 ===== -->
   <footer class="statusbar">
