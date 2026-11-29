@@ -89,6 +89,7 @@ body.is-video-mode .statusbar {
   visibility: hidden;
 }
 .tabs, main, .statusbar { transition: opacity 0.35s var(--ease), visibility 0.35s; }
+body.is-video-mode { overflow: hidden; }
 body.is-video-mode #bg-layer { z-index: 5; background: #000; }
 body.is-video-mode #bg-dim { opacity: 0 !important; }
 body.is-video-mode #bg-youtube,
