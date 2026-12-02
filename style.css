@@ -27,8 +27,8 @@
   --glass-blur: blur(10px) saturate(1.15);
   --text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
 
-  /* 네온 글로우 색 (저장 성공 문구와 같은 따뜻한 노랑) */
-  --neon: 255, 214, 120;
+  /* 호버 글로우·명언 스포트라이트 테두리 색 (흰색) */
+  --neon: 255, 255, 255;
 }
 
 /* 유리 효과를 한 번에 붙이는 묶음 */
@@ -51,6 +51,17 @@ body {
 }
 
 button { font: inherit; cursor: pointer; border: none; background: none; color: inherit; }
+
+/* 화면에는 안 보이고 화면 낭독기만 읽는 글 */
+.sr-only {
+  position: absolute;
+  width: 1px; height: 1px;
+  margin: -1px; padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
 
 /* ---------- 배경 영상 레이어 ---------- */
 #bg-layer {
@@ -204,68 +215,76 @@ main { position: relative; min-height: 0; }
 
 /* ---------- 이전 일기 카드 (클릭하면 작성 영역에 불러옴) ----------
    평소: 55% 불투명도로 흐리게
-   호버: 선명해지고, 바탕이 비워지며(어두운 반투명), 빨간 네온 테두리가
-         두 모서리(오른쪽 위, 왼쪽 아래)에서 그려짐
-   참고: yuhomyan, "Candy Color Button Animation" (CodePen) 의 .btn-3 */
+   호버: 선명해지고(100%), 살짝 떠오르며 그림자가 커지고,
+         제목·날짜는 한 글자씩, 본문은 한 줄씩 위로 굴러 올라감
+   참고: Aaron Iker, "Button Hover Effects" (CodePen bGGVMbY) 의 첫 번째 버튼 */
 .card--entry {
+  --roll-duration: 0.44s;
   position: relative;
   cursor: pointer;
-  border-radius: 5px;
+  border-radius: 8px;
   opacity: 0.55;
   animation: none;
-  transition: opacity 0.35s var(--ease), background 0.35s var(--ease),
-              color 0.35s var(--ease), box-shadow 0.35s var(--ease), transform 0.35s var(--ease);
+  box-shadow: 0 2px 8px -1px rgba(0, 0, 0, 0.3);
+  transform: translateY(0);
+  transition: opacity 0.44s ease, transform 0.44s ease, box-shadow 0.44s ease;
 }
-.card--entry .card__body { transition: color 0.35s var(--ease); }
 .card--entry:hover,
 .card--entry:focus-visible,
-.card--entry.is-editing {
-  opacity: 1;
-  outline: none;
-}
+.card--entry.is-editing { opacity: 1; outline: none; }
 .card--entry:hover,
 .card--entry:focus-visible {
-  background: var(--glass-strong);
-  transform: translateY(-2px);
-  box-shadow: 0 0 14px rgba(var(--entry-red), 0.35), 0 8px 22px rgba(0, 0, 0, 0.3);
+  transform: translateY(-4px);
+  box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.55);
 }
-.card--entry:hover .card__body,
-.card--entry:focus-visible .card__body {
-  color: #fff;
-  text-shadow: var(--text-shadow);
-}
-/* 테두리 4개 선: 처음엔 길이 0, 호버하면 100%로 늘어남 */
-.card__line {
-  position: absolute;
-  background: rgb(var(--entry-red));
-  box-shadow: 0 0 6px rgba(var(--entry-red), 0.9), 0 0 12px rgba(var(--entry-red), 0.5);
-  pointer-events: none;
-  transition: width 0.35s var(--ease), height 0.35s var(--ease);
-}
-.card__line--right  { top: 0; right: 0; width: 2px; height: 0; }    /* 오른쪽 위 → 아래 */
-.card__line--top    { top: 0; right: 0; height: 2px; width: 0; }    /* 오른쪽 위 → 왼쪽 */
-.card__line--left   { bottom: 0; left: 0; width: 2px; height: 0; }  /* 왼쪽 아래 → 위 */
-.card__line--bottom { bottom: 0; left: 0; height: 2px; width: 0; }  /* 왼쪽 아래 → 오른쪽 */
-.card--entry:hover .card__line--right,
-.card--entry:hover .card__line--left,
-.card--entry:focus-visible .card__line--right,
-.card--entry:focus-visible .card__line--left,
-.card--entry.is-editing .card__line--right,
-.card--entry.is-editing .card__line--left { height: 100%; }
-.card--entry:hover .card__line--top,
-.card--entry:hover .card__line--bottom,
-.card--entry:focus-visible .card__line--top,
-.card--entry:focus-visible .card__line--bottom,
-.card--entry.is-editing .card__line--top,
-.card--entry.is-editing .card__line--bottom { width: 100%; }
+/* 수정 중인 카드 표시: 왼쪽에 빨간 막대 */
+.card--entry.is-editing { box-shadow: inset 3px 0 0 var(--accent-red), 0 2px 8px -1px rgba(0, 0, 0, 0.3); }
+.card--entry.is-editing:hover { box-shadow: inset 3px 0 0 var(--accent-red), 0 4px 20px -2px rgba(0, 0, 0, 0.55); }
 
-/* 페이지를 넘기거나 새로 저장했을 때: 위에서 천천히 내려오며 나타남
+/* 글자 굴림: 글자를 한 줄 높이(--roll)만큼 위로 올리면,
+   text-shadow로 한 줄 아래에 그려 둔 같은 글자가 제자리에 들어옴 */
+.roll {
+  --roll: 1.4em;
+  display: inline-flex;
+  overflow: hidden;
+  height: var(--roll);
+  line-height: var(--roll);
+  vertical-align: top;
+}
+.roll > span,
+.roll-line > span {
+  display: block;
+  white-space: pre;
+  text-shadow: 0 var(--roll) 0;   /* 색을 생략하면 글자색(currentColor) */
+  transform: translateY(0);
+  backface-visibility: hidden;
+  transition: transform var(--roll-duration) ease;
+}
+.roll-line {
+  --roll: 1.55em;
+  display: block;
+  overflow: hidden;
+  height: var(--roll);
+  line-height: var(--roll);
+}
+.roll-line > span { display: inline-block; max-width: none; }
+.card--entry:hover .roll > span,
+.card--entry:hover .roll-line > span,
+.card--entry:focus-visible .roll > span,
+.card--entry:focus-visible .roll-line > span {
+  transform: translateY(calc(var(--roll) * -1));
+}
+.card__body--lines { display: block; }
+.card--entry .card__title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; }
+.card--entry .card__date { flex-shrink: 0; }
+
+/* 페이지를 넘기거나 새로 저장했을 때: 위에서 천천히, 잔잔하게 내려오며 나타남
    (끝 상태를 지정하지 않아 평소 투명도 55%로 자연스럽게 이어짐) */
 .card-list.is-dropping .card {
-  animation: entry-drop 0.7s var(--ease) backwards;
+  animation: entry-drop 1.5s cubic-bezier(0.25, 0.1, 0.25, 1) backwards;
 }
 @keyframes entry-drop {
-  from { opacity: 0; transform: translateY(-22px); }
+  from { opacity: 0; transform: translateY(-12px); }
 }
 .card__delete {
   position: absolute;

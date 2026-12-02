@@ -211,6 +211,7 @@ tabs.forEach((tab) => {
       screen.classList.toggle("is-active", active);
       screen.setAttribute("aria-hidden", !active);
     });
+    if (target === "writing") requestAnimationFrame(() => layoutAllEntryBodies());
   });
 });
 
@@ -577,6 +578,98 @@ function deleteEntry(id) {
   renderEntries({ animate: true });
 }
 
+// ---------- 호버 시 글자 굴림 (Aaron Iker, "Button Hover Effects" 참고) ----------
+// 글자마다 span으로 나눠, 왼쪽 글자부터 조금씩 늦게 굴러 올라가게 함
+function makeRoll(text, baseDelay = 0) {
+  const frag = document.createDocumentFragment();
+  const sr = document.createElement("span");
+  sr.className = "sr-only";           // 화면 낭독기는 원래 문장 그대로 읽음
+  sr.textContent = text;
+  const wrap = document.createElement("span");
+  wrap.className = "roll";
+  wrap.setAttribute("aria-hidden", "true");
+  [...text].forEach((ch, i) => {
+    const span = document.createElement("span");
+    span.textContent = ch;
+    span.style.transitionDelay = `${(baseDelay + Math.min(i, 16) * 0.04).toFixed(2)}s`;
+    wrap.appendChild(span);
+  });
+  frag.append(sr, wrap);
+  return frag;
+}
+
+// 본문은 화면에 실제로 줄바꿈된 모양대로 줄을 나눠, 줄마다 차례로 굴러 올라가게 함
+// (최대 3줄, 넘치면 마지막 줄 끝을 …로)
+const BODY_MAX_LINES = 3;
+function layoutEntryBody(body) {
+  const text = body.dataset.text || "";
+  if (!body.isConnected || body.offsetWidth === 0) return; // 안 보이는 화면에서는 나중에
+
+  // 1) 글자마다 span을 넣어 각 글자의 줄(세로 위치)을 잼
+  body.classList.remove("card__body--lines");
+  body.classList.add("card__body--clamp");
+  body.textContent = "";
+  const probe = [...text.slice(0, 400)].map((ch) => {
+    const span = document.createElement("span");
+    span.textContent = ch;
+    body.appendChild(span);
+    return span;
+  });
+  const lines = [];
+  let lastTop = null;
+  for (const span of probe) {
+    const top = Math.round(span.getBoundingClientRect().top);
+    if (lastTop === null || Math.abs(top - lastTop) > 3) {
+      lines.push("");
+      lastTop = top;
+    }
+    lines[lines.length - 1] += span.textContent;
+  }
+  const shown = lines.slice(0, BODY_MAX_LINES).map((l) => l.replace(/^\s+/, ""));
+  const truncated = lines.length > BODY_MAX_LINES;
+
+  // 2) 줄 단위 굴림 요소로 다시 만듦
+  body.textContent = "";
+  body.classList.remove("card__body--clamp");
+  body.classList.add("card__body--lines");
+  const sr = document.createElement("span");
+  sr.className = "sr-only";
+  sr.textContent = text;
+  body.appendChild(sr);
+  shown.forEach((line, i) => {
+    const row = document.createElement("span");
+    row.className = "roll-line";
+    row.setAttribute("aria-hidden", "true");
+    const inner = document.createElement("span");
+    inner.textContent = line;
+    inner.style.transitionDelay = `${(0.12 + i * 0.08).toFixed(2)}s`;
+    row.appendChild(inner);
+    body.appendChild(row);
+
+    // 글이 더 남았으면 마지막 줄 끝을 …로, 줄 너비에 맞을 때까지 한 글자씩 줄임
+    // (CSS 말줄임은 굴러 올라오는 글자까지 잘라버려서 직접 처리)
+    if (truncated && i === shown.length - 1) {
+      let chars = [...line.trimEnd()];
+      inner.textContent = chars.join("") + "…";
+      while (chars.length && inner.offsetWidth > row.clientWidth) {
+        chars.pop();
+        inner.textContent = chars.join("").trimEnd() + "…";
+      }
+    }
+  });
+}
+
+function layoutAllEntryBodies() {
+  document.querySelectorAll("#entry-list .card__body[data-text]").forEach(layoutEntryBody);
+}
+// 창 크기가 바뀌거나 글꼴이 늦게 로드되면 줄바꿈 위치가 달라지므로 다시 나눔
+let relayoutTimer;
+window.addEventListener("resize", () => {
+  clearTimeout(relayoutTimer);
+  relayoutTimer = setTimeout(layoutAllEntryBodies, 150);
+});
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(layoutAllEntryBodies);
+
 function createEntryCard(entry, index) {
   const card = document.createElement("article");
   card.className = "card card--light card--entry" + (entry.id === editingId ? " is-editing" : "");
@@ -589,15 +682,16 @@ function createEntryCard(entry, index) {
   meta.className = "card__meta";
   const title = document.createElement("span");
   title.className = "card__title";
-  title.textContent = entry.title;
+  title.appendChild(makeRoll(entry.title));
   const date = document.createElement("span");
   date.className = "card__date";
-  date.textContent = formatDate(new Date(entry.createdAt));
+  date.appendChild(makeRoll(formatDate(new Date(entry.createdAt)), 0.08));
   meta.append(title, date);
 
   const body = document.createElement("p");
   body.className = "card__body card__body--clamp";
-  body.textContent = entry.content;
+  body.dataset.text = entry.content;
+  body.textContent = entry.content; // 줄 나누기 전까지 보이는 기본 모습
 
   // 삭제 버튼: 한 번 누르면 "정말 삭제하시겠습니까?"로 바뀌고, 3초 안에 한 번 더 누르면 삭제
   const del = document.createElement("button");
@@ -619,15 +713,7 @@ function createEntryCard(entry, index) {
     }
   });
 
-  // 호버 시 그려지는 빨간 네온 테두리 선 4개 (style.css의 .card__line)
-  const lines = ["right", "top", "left", "bottom"].map((side) => {
-    const line = document.createElement("span");
-    line.className = `card__line card__line--${side}`;
-    line.setAttribute("aria-hidden", "true");
-    return line;
-  });
-
-  card.append(...lines, del, meta, body);
+  card.append(del, meta, body);
   card.addEventListener("click", () => loadEntry(entry));
   card.addEventListener("keydown", (e) => {
     if (e.key === "Enter") loadEntry(entry);
@@ -667,6 +753,7 @@ function renderEntries({ animate = false } = {}) {
   entries.slice(start, start + ENTRIES_PER_PAGE).forEach((entry, i) => {
     list.appendChild(createEntryCard(entry, i));
   });
+  layoutAllEntryBodies();
 
   renderDots($("entry-dots"), pageCount, entryPage, (page) => {
     entryPage = page;

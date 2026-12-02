@@ -13,6 +13,6 @@ HTML · CSS · JavaScript (프레임워크 없음)
 
 - 효과음: *Rain World* (© Videocult) UI 효과음 — [cookiecaker/Rain-World-Sounds](https://github.com/cookiecaker/Rain-World-Sounds)에서 가져와 길이와 음량만 조정. 과제용 비상업적 사용이며, 권리는 원저작자에게 있습니다.
 - 명언: 각 카드에 마우스를 올리면 출처(책·편지·일기)가 표시됩니다. 한국어 번역은 직접 했습니다.
-- 일기 카드 호버 효과 참고: [Candy Color Button Animation (yuhomyan, CodePen)](https://codepen.io/yuhomyan/pen/OJMejWJ)
+- 일기 카드 호버 효과 참고: [Button Hover Effects (Aaron Iker, CodePen)](https://codepen.io/aaroniker/pen/bGGVMbY)
 - 버튼 디자인 참고: [CSS 버튼 디자인 스타일 모음 (inpa)](https://inpa.tistory.com/entry/CSS-%F0%9F%92%8D-%EB%B2%84%ED%8A%BC-%EB%94%94%EC%9E%90%EC%9D%B8-%EB%AA%A8%EC%9D%8C)
 - 글꼴: [Pretendard](https://github.com/orioncactus/pretendard)
