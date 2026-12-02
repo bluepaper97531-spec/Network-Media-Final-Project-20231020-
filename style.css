@@ -622,7 +622,3 @@ input[type="range"]::-moz-range-thumb {
   .card--quote:not(.is-spot) { display: none; }
 }
 
-/* 움직임 줄이기 설정을 켠 사용자에게는 애니메이션 최소화 */
-@media (prefers-reduced-motion: reduce) {
-  *, *::before { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
-}
