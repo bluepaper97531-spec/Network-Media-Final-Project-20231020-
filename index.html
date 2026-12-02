@@ -4,14 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>디지털 일기장</title>
-  <!-- 웹폰트 (가벼운 CDN 허용) -->
-  <link rel="preconnect" href="https://cdn.jsdelivr.net" />
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <!-- 글꼴은 assets/fonts에 포함 (style.css의 @font-face). 자주 쓰는 글꼴은 미리 받아 둠 -->
+  <link rel="preload" href="assets/fonts/NanumSquareR.woff2" as="font" type="font/woff2" crossorigin />
   <!-- 최신 버전 확인: GitHub Pages가 이 페이지를 약 10분간 캐시하므로,
        열 때 version.txt(캐시 안 함)를 확인해 옛 페이지면 한 번 새로고침 -->
   <script>
     (function () {
-      var PAGE_VERSION = "20261202-3";
+      var PAGE_VERSION = "20261202-4";
       fetch("version.txt?t=" + Date.now(), { cache: "no-store" })
         .then(function (r) { return r.ok ? r.text() : ""; })
         .then(function (latest) {
@@ -25,7 +24,7 @@
         .catch(function () {});
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=20261202-3" />
+  <link rel="stylesheet" href="style.css?v=20261202-4" />
 </head>
 <body>
 
@@ -128,12 +127,15 @@
   <!-- ===== 영상 조작 모드에서만 보이는 복귀 버튼 ===== -->
   <button type="button" class="btn video-exit" id="video-mode-exit" hidden>돌아가기 (Esc)</button>
 
+  <!-- ===== 저장할 때 화면 전체가 빛나는 효과용 막 ===== -->
+  <div class="save-flash" id="save-flash" aria-hidden="true"></div>
+
   <!-- ===== 하단 날짜/시간 바 ===== -->
   <footer class="statusbar">
     <span id="clock-date">2026. 12. 26</span>
     <span id="clock-time">PM 14:23</span>
   </footer>
 
-  <script src="script.js?v=20261202-3"></script>
+  <script src="script.js?v=20261202-4"></script>
 </body>
 </html>

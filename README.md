@@ -15,4 +15,4 @@ HTML · CSS · JavaScript (프레임워크 없음)
 - 명언: 각 카드에 마우스를 올리면 출처(책·편지·일기)가 표시됩니다. 한국어 번역은 직접 했습니다.
 - 일기 카드 호버 효과 참고: [Button Hover Effects (Aaron Iker, CodePen)](https://codepen.io/aaroniker/pen/bGGVMbY)
 - 버튼 디자인 참고: [CSS 버튼 디자인 스타일 모음 (inpa)](https://inpa.tistory.com/entry/CSS-%F0%9F%92%8D-%EB%B2%84%ED%8A%BC-%EB%94%94%EC%9E%90%EC%9D%B8-%EB%AA%A8%EC%9D%8C)
-- 글꼴: [Pretendard](https://github.com/orioncactus/pretendard)
+- 글꼴: 네이버 [나눔스퀘어, 나눔바른펜](https://hangeul.naver.com/font) (SIL Open Font License 1.1). 웹용 파일은 npm `@kfonts` 패키지에서 가져왔고, 나눔바른펜은 화면 문구에 쓰인 글자만 남겨 용량을 줄였습니다.

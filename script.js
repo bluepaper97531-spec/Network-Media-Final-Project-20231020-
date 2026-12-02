@@ -503,7 +503,8 @@ function saveEntry() {
 
   if (!persistEntries()) return;
 
-  // 저장 성공 피드백
+  // 저장 성공 피드백: 화면 전체가 1.5초 동안 밝아지며 흐려졌다가 돌아옴
+  replay($("save-flash"), "is-on");
   replay(editorEl, "is-saved");
   sfx.save();
   setPrompt(pick(PRAISES), true);
@@ -579,88 +580,64 @@ function deleteEntry(id) {
 }
 
 // ---------- 호버 시 글자 굴림 (Aaron Iker, "Button Hover Effects" 참고) ----------
-// 글자마다 span으로 나눠, 왼쪽 글자부터 조금씩 늦게 굴러 올라가게 함
-function makeRoll(text, baseDelay = 0) {
+// 글자마다 span으로 나눠, 왼쪽 글자부터 0.04초씩 늦게 굴러 올라가게 함
+// 제목 → 본문 순서로 이어지도록 시작 번호(startIndex)를 받음
+const ROLL_STEP = 0.04;
+function makeRoll(text, startIndex = 0, extraClass = "") {
   const frag = document.createDocumentFragment();
   const sr = document.createElement("span");
   sr.className = "sr-only";           // 화면 낭독기는 원래 문장 그대로 읽음
   sr.textContent = text;
   const wrap = document.createElement("span");
-  wrap.className = "roll";
+  wrap.className = "roll" + (extraClass ? " " + extraClass : "");
   wrap.setAttribute("aria-hidden", "true");
   [...text].forEach((ch, i) => {
     const span = document.createElement("span");
     span.textContent = ch;
-    span.style.transitionDelay = `${(baseDelay + Math.min(i, 16) * 0.04).toFixed(2)}s`;
+    span.style.transitionDelay = `${((startIndex + i) * ROLL_STEP).toFixed(2)}s`;
     wrap.appendChild(span);
   });
   frag.append(sr, wrap);
   return frag;
 }
 
-// 본문은 화면에 실제로 줄바꿈된 모양대로 줄을 나눠, 줄마다 차례로 굴러 올라가게 함
-// (최대 3줄, 넘치면 마지막 줄 끝을 …로)
-const BODY_MAX_LINES = 3;
+// 일기 카드 본문 미리보기: 첫 문단의 앞부분 한 줄만
+function firstParagraph(text) {
+  return (text.split(/\n/).find((p) => p.trim()) || "").trim();
+}
+
+// 한 줄에 다 안 들어가면 넘치는 글자를 지우고 끝에 …를 붙임
+// (CSS 말줄임은 굴러 올라오는 글자까지 잘라버려서 직접 처리)
 function layoutEntryBody(body) {
-  const text = body.dataset.text || "";
-  if (!body.isConnected || body.offsetWidth === 0) return; // 안 보이는 화면에서는 나중에
+  const wrap = body.querySelector(".roll--body");
+  if (!wrap || !body.isConnected || body.offsetWidth === 0) return; // 안 보이는 화면에서는 나중에
 
-  // 1) 글자마다 span을 넣어 각 글자의 줄(세로 위치)을 잼
-  body.classList.remove("card__body--lines");
-  body.classList.add("card__body--clamp");
-  body.textContent = "";
-  const probe = [...text.slice(0, 400)].map((ch) => {
-    const span = document.createElement("span");
-    span.textContent = ch;
-    body.appendChild(span);
-    return span;
-  });
-  const lines = [];
-  let lastTop = null;
-  for (const span of probe) {
-    const top = Math.round(span.getBoundingClientRect().top);
-    if (lastTop === null || Math.abs(top - lastTop) > 3) {
-      lines.push("");
-      lastTop = top;
-    }
-    lines[lines.length - 1] += span.textContent;
+  // 앞서 잘라 둔 글자가 있으면 원래대로 되돌린 뒤 다시 잼
+  wrap.querySelectorAll(".is-ellipsis").forEach((e) => e.remove());
+  wrap.querySelectorAll("span[hidden]").forEach((e) => (e.hidden = false));
+
+  const spans = [...wrap.children];
+  const limit = wrap.clientWidth;
+  if (spans.length === 0 || wrap.scrollWidth <= limit) return;
+
+  const ellipsis = document.createElement("span");
+  ellipsis.className = "is-ellipsis";
+  ellipsis.textContent = "…";
+  ellipsis.style.transitionDelay = spans[spans.length - 1].style.transitionDelay;
+  wrap.appendChild(ellipsis);
+  for (let i = spans.length - 1; i >= 0 && wrap.scrollWidth > limit; i--) {
+    spans[i].hidden = true;
   }
-  const shown = lines.slice(0, BODY_MAX_LINES).map((l) => l.replace(/^\s+/, ""));
-  const truncated = lines.length > BODY_MAX_LINES;
-
-  // 2) 줄 단위 굴림 요소로 다시 만듦
-  body.textContent = "";
-  body.classList.remove("card__body--clamp");
-  body.classList.add("card__body--lines");
-  const sr = document.createElement("span");
-  sr.className = "sr-only";
-  sr.textContent = text;
-  body.appendChild(sr);
-  shown.forEach((line, i) => {
-    const row = document.createElement("span");
-    row.className = "roll-line";
-    row.setAttribute("aria-hidden", "true");
-    const inner = document.createElement("span");
-    inner.textContent = line;
-    inner.style.transitionDelay = `${(0.12 + i * 0.08).toFixed(2)}s`;
-    row.appendChild(inner);
-    body.appendChild(row);
-
-    // 글이 더 남았으면 마지막 줄 끝을 …로, 줄 너비에 맞을 때까지 한 글자씩 줄임
-    // (CSS 말줄임은 굴러 올라오는 글자까지 잘라버려서 직접 처리)
-    if (truncated && i === shown.length - 1) {
-      let chars = [...line.trimEnd()];
-      inner.textContent = chars.join("") + "…";
-      while (chars.length && inner.offsetWidth > row.clientWidth) {
-        chars.pop();
-        inner.textContent = chars.join("").trimEnd() + "…";
-      }
-    }
-  });
+  // … 바로 앞 공백은 숨김
+  for (let i = spans.length - 1; i >= 0; i--) {
+    if (spans[i].hidden) continue;
+    if (spans[i].textContent.trim() === "") spans[i].hidden = true;
+    break;
+  }
 }
 
 function layoutAllEntryBodies() {
-  document.querySelectorAll("#entry-list .card__body[data-text]").forEach(layoutEntryBody);
+  document.querySelectorAll("#entry-list .card--entry .card__body").forEach(layoutEntryBody);
 }
 // 창 크기가 바뀌거나 글꼴이 늦게 로드되면 줄바꿈 위치가 달라지므로 다시 나눔
 let relayoutTimer;
@@ -685,13 +662,14 @@ function createEntryCard(entry, index) {
   title.appendChild(makeRoll(entry.title));
   const date = document.createElement("span");
   date.className = "card__date";
-  date.appendChild(makeRoll(formatDate(new Date(entry.createdAt)), 0.08));
+  date.textContent = formatDate(new Date(entry.createdAt)); // 날짜는 굴리지 않음
   meta.append(title, date);
 
+  // 본문: 첫 문단 앞부분 한 줄. 글자는 제목에 이어 같은 간격으로 굴러 올라감
+  const preview = firstParagraph(entry.content).slice(0, 80);
   const body = document.createElement("p");
-  body.className = "card__body card__body--clamp";
-  body.dataset.text = entry.content;
-  body.textContent = entry.content; // 줄 나누기 전까지 보이는 기본 모습
+  body.className = "card__body";
+  body.appendChild(makeRoll(preview, [...entry.title].length, "roll--body"));
 
   // 삭제 버튼: 한 번 누르면 "정말 삭제하시겠습니까?"로 바뀌고, 3초 안에 한 번 더 누르면 삭제
   const del = document.createElement("button");

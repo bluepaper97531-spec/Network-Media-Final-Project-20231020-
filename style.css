@@ -3,6 +3,31 @@
    컨셉: 어두운 회색 배경 + 흰색 작성 영역, 둥근 카드, 잔잔한 전환
    ========================================================= */
 
+/* ---------- 글꼴 (네이버 나눔글꼴, OFL — assets/fonts에 직접 포함) ----------
+   나눔스퀘어 보통: 기본 글씨 / 나눔스퀘어 굵게: 탭·버튼
+   나눔바른펜 보통: 동기부여 문장(작성 칸 위 유도·칭찬 문구)
+   ※ 나눔바른펜은 용량을 줄이려고 script.js의 PROMPTS·PRAISES·setPrompt 문장에
+     쓰인 글자만 남긴 파일(-sub). 문구를 바꾸면 새 글자는 나눔스퀘어로 보이므로
+     CLAUDE.md의 방법으로 다시 만들 것 */
+@font-face {
+  font-family: "NanumSquare";
+  src: url("assets/fonts/NanumSquareR.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "NanumSquare";
+  src: url("assets/fonts/NanumSquareB.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "NanumBarunpen";
+  src: url("assets/fonts/NanumBarunpenR-sub.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
 :root {
   --bg: #3a3a3a;
   --panel: #2b2b2b;
@@ -42,7 +67,8 @@
 html, body { height: 100%; }
 
 body {
-  font-family: "Pretendard", system-ui, -apple-system, "Malgun Gothic", sans-serif;
+  font-family: "NanumSquare", "나눔스퀘어", "Malgun Gothic", sans-serif;
+  font-weight: 400;
   background: var(--bg);
   color: var(--text-light);
   overflow: hidden;
@@ -205,7 +231,7 @@ main { position: relative; min-height: 0; }
 .card__author { color: var(--accent-yellow); text-decoration: underline; text-underline-offset: 2px; }
 .card__title,
 .card__date   { color: var(--accent-red); }
-.card__body   { font-weight: 600; }
+.card__body   { font-weight: 400; }
 .card__body--clamp {
   display: -webkit-box;
   -webkit-line-clamp: 3;
@@ -249,8 +275,7 @@ main { position: relative; min-height: 0; }
   line-height: var(--roll);
   vertical-align: top;
 }
-.roll > span,
-.roll-line > span {
+.roll > span {
   display: block;
   white-space: pre;
   text-shadow: 0 var(--roll) 0;   /* 색을 생략하면 글자색(currentColor) */
@@ -258,21 +283,21 @@ main { position: relative; min-height: 0; }
   backface-visibility: hidden;
   transition: transform var(--roll-duration) ease;
 }
-.roll-line {
+.roll > span[hidden] { display: none; }   /* 한 줄을 넘겨 … 뒤로 숨긴 글자 */
+.roll--body {
   --roll: 1.55em;
-  display: block;
-  overflow: hidden;
-  height: var(--roll);
-  line-height: var(--roll);
+  display: flex;
+  width: 100%;
 }
-.roll-line > span { display: inline-block; max-width: none; }
 .card--entry:hover .roll > span,
-.card--entry:hover .roll-line > span,
-.card--entry:focus-visible .roll > span,
-.card--entry:focus-visible .roll-line > span {
+.card--entry:focus-visible .roll > span {
   transform: translateY(calc(var(--roll) * -1));
 }
-.card__body--lines { display: block; }
+.card--entry .card__body {
+  white-space: nowrap;   /* 한 줄 미리보기 (줄 나누기 전 기본 모습) */
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .card--entry .card__title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; }
 .card--entry .card__date { flex-shrink: 0; }
 
@@ -385,7 +410,9 @@ main { position: relative; min-height: 0; }
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
 }
 .editor__prompt {
-  font-size: 13px;
+  font-family: "NanumBarunpen", "NanumSquare", sans-serif;
+  font-weight: 400;
+  font-size: 15px;
   color: var(--muted);
   text-shadow: var(--text-shadow);
   text-align: center;
@@ -411,7 +438,7 @@ main { position: relative; min-height: 0; }
 .editor__title {
   padding: 10px 16px;
   font-size: 16px;
-  font-weight: 700;
+  font-weight: 400;
   border-bottom: 1px solid rgba(255, 255, 255, 0.15);
 }
 .editor__text {
@@ -420,7 +447,6 @@ main { position: relative; min-height: 0; }
   font-size: 15px;
   line-height: 1.8;
   resize: none;
-  border-left: 6px solid rgba(255, 255, 255, 0.25);   /* 시안의 왼쪽 세로 줄 */
 }
 .editor__text::placeholder {
   color: rgba(255, 255, 255, 0.5);
@@ -447,6 +473,7 @@ main { position: relative; min-height: 0; }
   75% { transform: translateX(5px); }
 }
 
+.tab, .btn { font-family: "NanumSquare", sans-serif; font-weight: 700; }
 .btn {
   position: relative;
   display: inline-block;
@@ -622,3 +649,20 @@ input[type="range"]::-moz-range-thumb {
   .card--quote:not(.is-spot) { display: none; }
 }
 
+/* ---------- 저장 효과: 화면 전체(바탕 영상 포함)가 밝아지며 흐려졌다가 돌아옴 ----------
+   흰 빛(최대 55%)과 흐림(최대 8px)이 같은 키프레임으로 동시에 시작·정점·끝 */
+.save-flash {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  pointer-events: none;
+  background: rgba(255, 255, 255, 0);
+  -webkit-backdrop-filter: blur(0);
+  backdrop-filter: blur(0);
+}
+.save-flash.is-on { animation: save-flash 1.5s ease-in-out; }
+@keyframes save-flash {
+  0%   { background: rgba(255, 255, 255, 0);    -webkit-backdrop-filter: blur(0);   backdrop-filter: blur(0); }
+  35%  { background: rgba(255, 255, 255, 0.55); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+  100% { background: rgba(255, 255, 255, 0);    -webkit-backdrop-filter: blur(0);   backdrop-filter: blur(0); }
+}
