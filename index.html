@@ -10,7 +10,7 @@
        열 때 version.txt(캐시 안 함)를 확인해 옛 페이지면 한 번 새로고침 -->
   <script>
     (function () {
-      var PAGE_VERSION = "20261202-4";
+      var PAGE_VERSION = "20261208-1";
       fetch("version.txt?t=" + Date.now(), { cache: "no-store" })
         .then(function (r) { return r.ok ? r.text() : ""; })
         .then(function (latest) {
@@ -24,7 +24,7 @@
         .catch(function () {});
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=20261202-4" />
+  <link rel="stylesheet" href="style.css?v=20261208-1" />
 </head>
 <body>
 
@@ -35,48 +35,46 @@
     <div id="bg-dim"></div>                                <!-- 밝기 조절용 어두운 막 -->
   </div>
 
-  <!-- ===== 상단 탭 ===== -->
-  <nav class="tabs" role="tablist">
-    <button class="tab is-active" role="tab" data-target="writing" aria-selected="true">Writing</button>
-    <button class="tab" role="tab" data-target="background" aria-selected="false">Background</button>
-  </nav>
+  <!-- ===== 오른쪽 위: 탭 + 별 ===== -->
+  <div class="corner">
+    <nav class="tabs" role="tablist">
+      <button class="tab is-active" role="tab" data-target="writing" aria-selected="true">Writing</button>
+      <button class="tab" role="tab" data-target="background" aria-selected="false">Background</button>
+    </nav>
+    <!-- 게이지가 100이 될 때마다 별이 하나씩 (오른쪽부터, 한 줄에 3개) -->
+    <div class="stars" id="stars" role="img" aria-label="별 0개"></div>
+  </div>
 
   <main>
     <!-- ===================== Writing 화면 ===================== -->
     <section id="writing" class="screen is-active" role="tabpanel">
 
-      <!-- 왼쪽: 명언 카드 -->
-      <aside class="side side--left">
-        <!-- script.js가 QUOTES에서 5개를 골라 채우고, 15초마다 하나씩 스포트라이트 -->
-        <div class="card-list card-list--quotes" id="quote-list" aria-live="polite"></div>
-      </aside>
-
-      <!-- 가운데: 일기 작성 영역 -->
-      <div class="editor">
-        <p class="editor__prompt" id="writing-prompt">오늘 하루, 마음에 남은 장면 하나를 적어볼까요?</p>
-        <input class="editor__title" id="diary-title" type="text" placeholder="제목" maxlength="40" />
-        <textarea class="editor__text" id="diary-text" placeholder="You can write dialogue here."></textarea>
-        <div class="editor__actions">
-          <div class="editor__file">
-            <button class="btn" id="save-btn" title="저장 (Ctrl+S)">Save</button>
-            <button class="btn btn--ghost" id="new-btn" title="새 일기 쓰기">New</button>
-            <span class="editor__status" id="editor-status"></span>
-          </div>
-          <div class="editor__file">
-            <button class="btn btn--ghost" id="download-btn" title="txt로 내려받기">Download</button>
-            <label class="btn btn--ghost" title="txt 불러오기">
-              Upload<input type="file" id="upload-input" accept=".txt,text/plain" hidden />
-            </label>
-          </div>
+      <!-- 왼쪽 위: 작성 칸 -->
+      <div class="compose">
+        <div class="compose__head">
+          <input class="compose__title" id="diary-title" type="text" placeholder="제목" maxlength="40" aria-label="제목" />
+          <button class="fade-btn new-btn" id="new-btn" title="새로 쓰기 (지금 쓰던 내용을 비워요)" aria-label="새로 쓰기">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+          </button>
         </div>
+        <textarea class="compose__text" id="diary-text" rows="2" aria-label="내용"
+          placeholder="적고 싶은 내용을 적으시오.&#10;더 많은 내용을 적을 수록 당신의 깊이는 더 깊어집니다."></textarea>
+        <span class="sr-only" id="editor-status" role="status"></span>
       </div>
 
-      <!-- 오른쪽: 이전 일기 카드 -->
-      <aside class="side side--right">
-        <!-- script.js가 localStorage의 일기로 카드를 채움 -->
-        <div class="card-list" id="entry-list"></div>
-        <div class="dots dots--light" id="entry-dots" aria-label="이전 일기 넘기기"></div>
-      </aside>
+      <!-- 오른쪽 아래: Posts · Save · 게이지 -->
+      <div class="writing-actions">
+        <button class="fade-btn posts-btn" id="posts-btn" title="일기 목록">Posts</button>
+        <button class="fade-btn save-btn" id="save-btn" title="저장 (Ctrl+S)">Save</button>
+        <div class="gauge" id="gauge">
+          <div class="gauge__head">
+            <svg class="gauge__icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.5h12M2 6.5h12M2 9.5h12M2 12.5h12" /></svg>
+            <span class="gauge__label">Amount of Diary Writing</span>
+            <span class="gauge__points"><b id="gauge-points">0</b> points</span>
+          </div>
+          <div class="gauge__bar"><div class="gauge__fill" id="gauge-fill"></div></div>
+        </div>
+      </div>
     </section>
 
     <!-- ===================== Background 화면 ===================== -->
@@ -127,6 +125,22 @@
   <!-- ===== 영상 조작 모드에서만 보이는 복귀 버튼 ===== -->
   <button type="button" class="btn video-exit" id="video-mode-exit" hidden>돌아가기 (Esc)</button>
 
+  <!-- ===== 일기 목록 (Posts를 눌렀을 때만) — 바탕을 누르면 닫힘 ===== -->
+  <div class="posts" id="posts" hidden>
+    <div class="posts__track" aria-hidden="true"><div class="posts__thumb" id="posts-thumb"></div></div>
+    <div class="posts__scroll" id="posts-scroll">
+      <div class="posts__list card-list" id="entry-list"></div>
+    </div>
+  </div>
+
+  <!-- ===== 명언: 화면 전체가 어두워지며 가운데에 ===== -->
+  <div class="quote-overlay" id="quote-overlay" hidden aria-live="polite">
+    <figure class="quote">
+      <blockquote class="quote__text" id="quote-text"></blockquote>
+      <figcaption class="quote__author" id="quote-author"></figcaption>
+    </figure>
+  </div>
+
   <!-- ===== 저장할 때 화면 전체가 빛나는 효과용 막 ===== -->
   <div class="save-flash" id="save-flash" aria-hidden="true"></div>
 
@@ -136,6 +150,6 @@
     <span id="clock-time">PM 14:23</span>
   </footer>
 
-  <script src="script.js?v=20261202-4"></script>
+  <script src="script.js?v=20261208-1"></script>
 </body>
 </html>

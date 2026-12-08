@@ -1,12 +1,9 @@
 // =========================================================
 // 디지털 일기장 — 동작 스크립트
-// 구현됨: 탭 전환, 날짜/시간, 밝기 슬라이더,
-//         일기 저장·불러오기·삭제(localStorage), 임시 저장,
-//         이전 일기 카드·명언 카드 페이지 넘김, 글쓰기 유도 문구,
-//         txt 다운로드/업로드,
-//         배경 영상(YouTube/mp4) 재생·정지·탐색·밝기·음량, 설정 저장
-//         효과음(Web Audio 합성) + Effects 음량 슬라이더
-// 다음 단계: 배포(GitHub Pages)
+// Writing: 왼쪽 위 작성 칸(제목·내용), +(새로 쓰기), Posts(일기 목록), Save,
+//          명언(화면이 어두워지며 가운데에), 게이지·별
+// Background: 배경 영상(YouTube/mp4) 재생·정지·탐색·밝기·음량·효과음, 영상 조작 모드
+// 저장: 브라우저 localStorage (일기, 작성 중인 글, 배경 설정, 게이지·별)
 // =========================================================
 
 // ---------- 공통 유틸 ----------
@@ -44,6 +41,7 @@ const KEYS = {
   entries: "diary.entries",   // 저장된 일기 배열
   draft: "diary.draft",       // 작성 중인 글(임시 저장)
   settings: "diary.settings", // 배경 URL, 밝기, 음량
+  progress: "diary.progress", // 게이지 포인트, 별 개수
 };
 
 // =========================================================
@@ -191,6 +189,7 @@ const sfx = (() => {
   };
 })();
 
+
 // ---------- 탭(화면) 전환 ----------
 const tabs = document.querySelectorAll(".tab");
 const screens = document.querySelectorAll(".screen");
@@ -211,7 +210,9 @@ tabs.forEach((tab) => {
       screen.classList.toggle("is-active", active);
       screen.setAttribute("aria-hidden", !active);
     });
-    if (target === "writing") requestAnimationFrame(() => layoutAllEntryBodies());
+    if (target === "writing") requestAnimationFrame(autosize);
+    else closePosts();
+    idle.reset(); // Background 탭은 '다른 페이지'로 치지 않음 → 멈춤 시간 처음부터
   });
 });
 
@@ -226,37 +227,443 @@ function updateClock() {
 updateClock();
 setInterval(updateClock, 1000);
 
-// =========================================================
-// 페이지 넘김 점(dots) — 명언 카드와 이전 일기 카드가 함께 사용
-// =========================================================
-// 점은 다시 그려지므로, 방금 누른 점 번호를 기억했다가 새 점에 클릭 효과를 붙임
-let pressedDot = null;
 
-function renderDots(container, pageCount, currentPage, onSelect) {
-  container.innerHTML = "";
-  if (pageCount <= 1) return; // 한 페이지뿐이면 점을 숨김
-  for (let i = 0; i < pageCount; i++) {
-    const dot = document.createElement("button");
-    dot.className = "dot" + (i === currentPage ? " is-active" : "");
-    dot.setAttribute("aria-label", `${i + 1}페이지`);
-    if (pressedDot && pressedDot.container === container && pressedDot.index === i) {
-      dot.classList.add("is-pressed"); // 퍼지는 고리 + 톡 튀는 효과 (style.css)
-      dot.addEventListener("animationend", () => dot.classList.remove("is-pressed"), { once: true });
-    }
-    dot.addEventListener("click", () => {
-      sfx.click();
-      pressedDot = { container, index: i };
-      onSelect(i);
-      pressedDot = null;
-    });
-    container.appendChild(dot);
-  }
+// =========================================================
+// Writing 화면 — 요소
+// =========================================================
+const titleEl = $("diary-title");
+const textEl = $("diary-text");
+const saveBtn = $("save-btn");
+const statusEl = $("editor-status");      // 화면 낭독기용 안내 (화면에는 안 보임)
+const composeEl = document.querySelector(".compose");
+
+function setStatus(text) {
+  statusEl.textContent = text;
+}
+
+// 애니메이션 클래스를 다시 붙여 처음부터 재생
+function replay(el, className) {
+  el.classList.remove(className);
+  void el.offsetWidth;
+  el.classList.add(className);
 }
 
 // =========================================================
-// 명언 카드 (왼쪽)
-// 5개를 보여주고, 위에서부터 하나씩 스포트라이트(나머지는 흐리게)
-//   1~4번째: 15초씩 → 5번째: 30초 → 새 명언 5개로 교체 (한 바퀴 90초)
+// 작성 칸 크기: 제목 칸은 글자 수만큼 가로로, 내용 칸은 쓰는 만큼 아래로 자라남
+// =========================================================
+const TITLE_MIN = 60;   // px
+const TITLE_MAX = 420;
+const measureCtx = document.createElement("canvas").getContext("2d");
+function autosizeTitle() {
+  // 글자 폭을 직접 재서(좌우 여백 포함) 제목 칸 너비를 맞춤
+  const cs = getComputedStyle(titleEl);
+  measureCtx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+  const text = titleEl.value || titleEl.placeholder;
+  const pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+  const w = Math.ceil(measureCtx.measureText(text).width + pad + 6);
+  titleEl.style.width = `${Math.min(Math.max(w, TITLE_MIN), TITLE_MAX)}px`;
+}
+function autosizeText() {
+  textEl.style.height = "auto";
+  // 화면 아래(날짜 바 위 여백)까지 자라고, 그 뒤로는 칸 안에서 스크롤
+  const top = textEl.getBoundingClientRect().top;
+  const maxH = Math.max(120, window.innerHeight - top - 80);
+  const h = Math.min(textEl.scrollHeight + 2, maxH);
+  textEl.style.height = `${h}px`;
+  textEl.style.overflowY = textEl.scrollHeight + 2 > maxH ? "auto" : "hidden";
+}
+function autosize() {
+  autosizeTitle();
+  autosizeText();
+}
+titleEl.addEventListener("input", autosizeTitle);
+textEl.addEventListener("input", autosizeText);
+window.addEventListener("resize", autosizeText);
+
+// =========================================================
+// 일기 저장 · 불러오기
+// =========================================================
+let entries = store.get(KEYS.entries, []); // [{ id, title, content, createdAt, updatedAt }]
+let editingId = null;                      // 기존 일기를 수정 중이면 그 id
+
+function persistEntries() {
+  if (!store.set(KEYS.entries, entries)) {
+    setStatus("저장 공간에 쓸 수 없어요 (시크릿 모드인지 확인해 주세요)");
+    return false;
+  }
+  return true;
+}
+
+// + 버튼: 제목·내용을 비우고 완전히 새로 쓰기
+function resetEditor() {
+  editingId = null;
+  titleEl.value = "";
+  textEl.value = "";
+  store.remove(KEYS.draft);
+  autosize();
+  idle.reset();
+}
+
+// 일기를 작성 칸으로 불러옴
+function loadEntry(entry) {
+  editingId = entry.id;
+  titleEl.value = entry.title;
+  textEl.value = entry.content;
+  setStatus(`${formatDate(new Date(entry.createdAt))}의 일기를 수정 중`);
+  sfx.click();
+  closePosts();
+  autosize();
+  idle.reset();
+  textEl.focus();
+}
+
+function saveEntry() {
+  if (quoteOverlay.isShowing()) return; // 명언이 나오는 동안은 저장하지 않음
+  const content = textEl.value.trim();
+  if (!content) {
+    // 빈 글은 저장하지 않고 살짝 흔들어 알려줌
+    replay(composeEl, "is-shake");
+    sfx.error();
+    setStatus("한 글자라도 적어야 저장할 수 있어요.");
+    textEl.focus();
+    return;
+  }
+
+  const now = new Date().toISOString();
+  const title = titleEl.value.trim() || "제목 없는 하루";
+  let earned = true;
+
+  if (editingId) {
+    const entry = entries.find((e) => e.id === editingId);
+    if (entry) {
+      // 내용이 그대로인 채 다시 저장하면 포인트는 주지 않음
+      earned = entry.content !== content || entry.title !== title;
+      Object.assign(entry, { title, content, updatedAt: now });
+    }
+  } else {
+    entries.unshift({ id: Date.now().toString(36), title, content, createdAt: now, updatedAt: now });
+  }
+  if (!persistEntries()) return;
+
+  // 1) 화면 전체가 밝아지며 흐려졌다가 돌아옴 (약 1초)
+  sfx.save();
+  replay($("save-flash"), "is-on");
+  setStatus("저장했어요.");
+  resetEditor();
+  renderEntries();
+
+  // 2) 이어서 화면이 어두워지며 명언 → 3) 어둠이 걷히면 게이지 +25
+  setTimeout(() => {
+    quoteOverlay.show().then(() => {
+      if (earned) gauge.add(25);
+    });
+  }, SAVE_FLASH_MS);
+}
+const SAVE_FLASH_MS = 1050; // style.css의 .save-flash 애니메이션 길이와 같게
+
+saveBtn.addEventListener("click", saveEntry);
+$("new-btn").addEventListener("click", () => {
+  sfx.click();
+  resetEditor();
+  titleEl.focus();
+});
+
+// Ctrl+S (Mac은 Cmd+S)로 저장
+document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+    e.preventDefault();
+    saveEntry();
+  }
+});
+
+// 작성 중인 글 임시 저장 — 새로고침해도 사라지지 않게
+let draftTimer;
+function saveDraft() {
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(() => {
+    store.set(KEYS.draft, { editingId, title: titleEl.value, content: textEl.value });
+  }, 400);
+}
+titleEl.addEventListener("input", saveDraft);
+textEl.addEventListener("input", saveDraft);
+
+function restoreDraft() {
+  const draft = store.get(KEYS.draft, null);
+  if (!draft || (!draft.title && !draft.content)) return;
+  titleEl.value = draft.title;
+  textEl.value = draft.content;
+  if (draft.editingId && entries.some((e) => e.id === draft.editingId)) editingId = draft.editingId;
+  setStatus("작성 중이던 글을 불러왔어요");
+}
+
+// 글자를 칠 때마다 작은 타자 소리 (한글 조합 중에도 반응)
+textEl.addEventListener("keydown", (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key.length === 1 || ["Enter", "Backspace", "Process"].includes(e.key)) sfx.type();
+});
+titleEl.addEventListener("keydown", (e) => {
+  if (!e.ctrlKey && !e.metaKey && (e.key.length === 1 || e.key === "Process")) sfx.type();
+});
+
+// =========================================================
+// 일기 목록 카드 — 글자 굴림 (Aaron Iker, "Button Hover Effects" 참고)
+// 마우스를 올리면 제목 → 본문 순서로 왼쪽부터 한 글자씩 위로 굴러 올라감
+// =========================================================
+const ROLL_STEP = 0.04;      // 글자 사이 간격(초)
+const BODY_ROLL_MAX = 1.2;   // 본문이 길어도 이 시간 안에 다 굴러가도록
+const BODY_MAX_LINES = 3;
+
+// 한 줄짜리(제목): .roll 안에 글자 span
+function makeRoll(text, startIndex = 0) {
+  const frag = document.createDocumentFragment();
+  const sr = document.createElement("span");
+  sr.className = "sr-only";           // 화면 낭독기는 원래 문장 그대로 읽음
+  sr.textContent = text;
+  const wrap = document.createElement("span");
+  wrap.className = "roll";
+  wrap.setAttribute("aria-hidden", "true");
+  [...text].forEach((ch, i) => {
+    const span = document.createElement("span");
+    span.textContent = ch;
+    span.style.transitionDelay = `${((startIndex + i) * ROLL_STEP).toFixed(2)}s`;
+    wrap.appendChild(span);
+  });
+  frag.append(sr, wrap);
+  return frag;
+}
+
+// 여러 줄(본문): 글자마다 자기 칸(.ch)에서 굴러 올라가게 해서 줄이 바뀌어도 동작
+function makeRollLines(text, startDelay) {
+  const frag = document.createDocumentFragment();
+  const sr = document.createElement("span");
+  sr.className = "sr-only";
+  sr.textContent = text;
+  const wrap = document.createElement("span");
+  wrap.className = "roll-lines";
+  wrap.setAttribute("aria-hidden", "true");
+  const chars = [...text];
+  const step = Math.min(ROLL_STEP, BODY_ROLL_MAX / Math.max(1, chars.length));
+  // 단어 단위로 묶어서 줄바꿈은 단어 사이에서만 일어나게 함 (컨셉 이미지처럼)
+  let word = null;
+  chars.forEach((ch, i) => {
+    const cell = document.createElement("span");
+    cell.className = "ch";
+    const inner = document.createElement("span");
+    inner.textContent = ch;
+    inner.style.transitionDelay = `${(startDelay + i * step).toFixed(3)}s`;
+    cell.appendChild(inner);
+    if (ch.trim() === "") {
+      word = null;
+      // 공백은 굴릴 필요가 없으니 보통 띄어쓰기로 → 여기서 줄이 바뀌고, 줄 첫머리엔 안 보임
+      wrap.appendChild(document.createTextNode(" "));
+    } else {
+      if (!word) {
+        word = document.createElement("span");
+        word.className = "word";
+        wrap.appendChild(word);
+      }
+      word.appendChild(cell);
+    }
+  });
+  frag.append(sr, wrap);
+  return frag;
+}
+
+// 일기 카드 본문 미리보기: 첫 문단만
+function firstParagraph(text) {
+  return (text.split(/\n/).find((p) => p.trim()) || "").trim();
+}
+
+// 본문을 3줄까지만 보이게 하고, 넘치면 끝에 …
+// (CSS 말줄임은 굴러 올라오는 글자까지 잘라버려서 글자 위치를 재서 직접 처리)
+function layoutEntryBody(body) {
+  const wrap = body.querySelector(".roll-lines");
+  if (!wrap || !body.isConnected || body.offsetWidth === 0) return; // 안 보이면 나중에
+
+  wrap.querySelectorAll(".ch.is-ellipsis").forEach((e) => e.remove());
+  const cells = [...wrap.querySelectorAll(".ch")];
+  cells.forEach((c) => (c.hidden = false));
+  if (cells.length === 0) return;
+
+  const lineTops = [];
+  for (const c of cells) {
+    const t = c.offsetTop;
+    if (!lineTops.includes(t)) lineTops.push(t);
+  }
+  if (lineTops.length <= BODY_MAX_LINES) return;
+
+  const lastTop = lineTops[BODY_MAX_LINES - 1];
+  let lastVisible = -1;
+  cells.forEach((c, i) => {
+    if (c.offsetTop > lastTop) c.hidden = true;
+    else lastVisible = i;
+  });
+  const ell = cells[lastVisible].cloneNode(true);
+  ell.classList.add("is-ellipsis");
+  ell.firstChild.textContent = "…";
+  cells[lastVisible].after(ell);
+  // …가 3줄 안에 들어올 때까지 앞 글자를 하나씩 숨김
+  for (let i = lastVisible; i >= 0 && ell.offsetTop > lastTop; i--) {
+    cells[i].hidden = true;
+    // 단어 하나가 통째로 다음 줄로 밀리는 경우를 대비해 …를 직전 보이는 글자 뒤로 옮김
+    const prev = cells.slice(0, i).reverse().find((c) => !c.hidden);
+    if (prev) prev.after(ell);
+  }
+  // … 바로 앞 공백은 숨김
+  for (let i = lastVisible; i >= 0; i--) {
+    if (cells[i].hidden) continue;
+    if (cells[i].textContent.trim() === "") cells[i].hidden = true;
+    break;
+  }
+}
+
+function layoutAllEntryBodies() {
+  document.querySelectorAll("#entry-list .card__body").forEach(layoutEntryBody);
+}
+let relayoutTimer;
+window.addEventListener("resize", () => {
+  clearTimeout(relayoutTimer);
+  relayoutTimer = setTimeout(layoutAllEntryBodies, 150);
+});
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => {
+  layoutAllEntryBodies();
+  autosizeTitle();
+});
+
+// =========================================================
+// 일기 목록 (Posts 버튼을 눌렀을 때만 나타남)
+// =========================================================
+const postsEl = $("posts");
+const postsScroll = $("posts-scroll");
+const postsThumb = $("posts-thumb");
+
+function deleteEntry(id) {
+  sfx.remove();
+  entries = entries.filter((e) => e.id !== id);
+  persistEntries();
+  if (editingId === id) resetEditor();
+  renderEntries({ animate: true });
+}
+
+function createEntryCard(entry, index) {
+  const card = document.createElement("article");
+  card.className = "card card--entry" + (entry.id === editingId ? " is-editing" : "");
+  card.dataset.id = entry.id;
+  card.style.animationDelay = `${Math.min(index, 6) * 0.12}s`; // 위 카드부터 차례로 내려옴
+  card.tabIndex = 0;
+  card.title = "클릭하면 작성 칸에서 다시 열어요";
+
+  const meta = document.createElement("p");
+  meta.className = "card__meta";
+  const title = document.createElement("span");
+  title.className = "card__title";
+  title.appendChild(makeRoll(entry.title));
+  const date = document.createElement("span");
+  date.className = "card__date";
+  date.textContent = formatDate(new Date(entry.createdAt)); // 날짜는 굴리지 않음
+  meta.append(title, date);
+
+  // 본문: 첫 문단 3줄. 글자는 제목에 이어 굴러 올라감
+  const preview = firstParagraph(entry.content).slice(0, 200);
+  const body = document.createElement("p");
+  body.className = "card__body";
+  body.appendChild(makeRollLines(preview, [...entry.title].length * ROLL_STEP));
+
+  // 삭제 버튼: 한 번 누르면 "정말 삭제하시겠습니까?"로 바뀌고, 3초 안에 한 번 더 누르면 삭제
+  const del = document.createElement("button");
+  del.className = "card__delete";
+  del.textContent = "×";
+  del.setAttribute("aria-label", "이 일기 삭제");
+  del.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (del.classList.contains("is-confirm")) {
+      deleteEntry(entry.id);
+    } else {
+      sfx.click();
+      del.classList.add("is-confirm");
+      del.textContent = "정말 삭제하시겠습니까?";
+      setTimeout(() => {
+        del.classList.remove("is-confirm");
+        del.textContent = "×";
+      }, 3000);
+    }
+  });
+
+  card.append(del, meta, body);
+  card.addEventListener("click", () => loadEntry(entry));
+  card.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") loadEntry(entry);
+  });
+  return card;
+}
+
+// animate: true면 카드가 위에서 천천히 내려오며 나타남
+function renderEntries({ animate = false } = {}) {
+  const list = $("entry-list");
+  list.innerHTML = "";
+  list.classList.remove("is-dropping");
+  if (animate) {
+    void list.offsetWidth;
+    list.classList.add("is-dropping");
+  }
+
+  if (entries.length === 0) {
+    const empty = document.createElement("article");
+    empty.className = "card card--empty";
+    empty.textContent = "아직 저장된 일기가 없어요.\n첫 페이지를 채워보세요.";
+    list.appendChild(empty);
+  } else {
+    entries.forEach((entry, i) => list.appendChild(createEntryCard(entry, i)));
+  }
+  layoutAllEntryBodies();
+  updatePostsThumb();
+}
+
+// 왼쪽 흰 세로줄: 목록의 스크롤 위치 표시
+function updatePostsThumb() {
+  const { scrollTop, scrollHeight, clientHeight } = postsScroll;
+  if (scrollHeight <= clientHeight + 2) {
+    postsThumb.style.opacity = "0";
+    return;
+  }
+  const track = clientHeight;
+  const thumbH = Math.max(40, (clientHeight / scrollHeight) * track);
+  const top = (scrollTop / (scrollHeight - clientHeight)) * (track - thumbH);
+  postsThumb.style.opacity = "1";
+  postsThumb.style.height = `${thumbH}px`;
+  postsThumb.style.transform = `translateY(${top}px)`;
+}
+postsScroll.addEventListener("scroll", updatePostsThumb);
+
+function openPosts() {
+  if (quoteOverlay.isShowing()) return;
+  sfx.click();
+  postsEl.hidden = false;
+  void postsEl.offsetWidth;
+  postsEl.classList.add("is-open");
+  postsScroll.scrollTop = 0;
+  renderEntries({ animate: true });
+}
+function closePosts() {
+  if (postsEl.hidden) return;
+  postsEl.classList.remove("is-open");
+  setTimeout(() => {
+    if (!postsEl.classList.contains("is-open")) postsEl.hidden = true;
+  }, 350);
+}
+$("posts-btn").addEventListener("click", openPosts);
+// 목록(카드)이 아닌 바탕 아무 데나 누르면 닫힘
+postsEl.addEventListener("click", (e) => {
+  if (!e.target.closest(".card")) closePosts();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closePosts();
+});
+
+// =========================================================
+// 명언 (왼쪽 패널 대신, 화면 전체가 어두워지며 가운데에 하나씩)
+// 나오는 때: 일기를 저장할 때 / 쓰다가 1분 이상 멈췄을 때 /
+//           쓰다가 브라우저의 다른 탭·창에 1분 이상 있다가 돌아왔을 때
 // 글쓰기·일기·마음을 주제로, 출처가 확인되는 문장만 골라 번역해 넣음
 // =========================================================
 const QUOTES = [
@@ -290,516 +697,202 @@ const QUOTES = [
   { author: "미셸 드 몽테뉴", source: "『수상록』 「고독에 대하여」", text: "세상에서 가장 중요한 일은 자기 자신에게 속하는 법을 아는 것이다." },
 ];
 
-const QUOTES_PER_SET = 5;
-const SPOT_MS = 15000;      // 1~4번째 스포트라이트 시간
-const LAST_SPOT_MS = 30000; // 5번째가 켜진 뒤 교체까지
+const quoteOverlay = (() => {
+  const el = $("quote-overlay");
+  const textOut = $("quote-text");
+  const authorOut = $("quote-author");
+  const SHOW_MS = 8000;  // 명언이 보이는 시간
+  const FADE_MS = 1000;  // 어둠이 걷히며 글이 사라지는 시간 (style.css와 같게)
+  let deck = [];
+  let showing = false;
+  let chain = Promise.resolve();
 
-let quoteDeck = [];   // 아직 안 보여준 명언 (섞어 둔 순서)
-let quoteSet = [];    // 지금 화면의 5개
-let quoteSpot = 0;    // 지금 밝은 카드 번호 (0~4)
-let quoteTimer;
-
-function shuffle(arr) {
-  const a = arr.slice();
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
-
-// 다음 5개 뽑기: 전체를 한 번씩 다 보여준 뒤에야 다시 섞어서 반복
-function nextQuoteSet() {
-  const set = [];
-  while (set.length < QUOTES_PER_SET) {
-    if (quoteDeck.length === 0) {
-      // 방금 화면에 있던 명언이 곧바로 다시 나오지 않게 뒤로 보냄
-      const recent = new Set(quoteSet);
-      const fresh = shuffle(QUOTES.filter((q) => !recent.has(q)));
-      quoteDeck = fresh.concat(shuffle(QUOTES.filter((q) => recent.has(q))));
+  function shuffle(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
     }
-    const q = quoteDeck.shift();
-    if (!set.includes(q)) set.push(q);
+    return a;
   }
-  return set;
-}
+  // 전체를 한 번씩 다 보여준 뒤에야 다시 섞음
+  function nextQuote() {
+    if (deck.length === 0) deck = shuffle(QUOTES);
+    return deck.shift();
+  }
 
-function createQuoteCard(q, i) {
-  const card = document.createElement("article");
-  card.className = "card card--dark card--quote";
-  card.style.animationDelay = `${i * 0.08}s`;
-  card.title = `${q.author}, ${q.source}`;
-
-  const meta = document.createElement("p");
-  meta.className = "card__meta";
-  const author = document.createElement("span");
-  author.className = "card__author";
-  author.textContent = q.author;
-  meta.appendChild(author);
-
-  const body = document.createElement("p");
-  body.className = "card__body";
-  body.textContent = `"${q.text}"`;
-
-  card.append(meta, body);
-  return card;
-}
-
-function updateQuoteSpot() {
-  [...$("quote-list").children].forEach((card, i) => {
-    const on = i === quoteSpot;
-    card.classList.toggle("is-spot", on);
-    card.setAttribute("aria-hidden", !on); // 화면 낭독기는 밝은 카드만 읽음
-  });
-}
-
-function showNewQuoteSet({ withSound = true } = {}) {
-  const list = $("quote-list");
-  quoteSet = nextQuoteSet();
-  quoteSpot = 0;
-  list.innerHTML = "";
-  quoteSet.forEach((q, i) => list.appendChild(createQuoteCard(q, i)));
-  updateQuoteSpot();
-  if (withSound && !document.hidden) sfx.quote();
-  scheduleQuoteStep();
-}
-
-function scheduleQuoteStep() {
-  clearTimeout(quoteTimer);
-  const isLast = quoteSpot === QUOTES_PER_SET - 1;
-  quoteTimer = setTimeout(() => {
-    if (isLast) {
-      // 기존 카드가 사라진 뒤 새 카드가 나타나도록
-      $("quote-list").classList.add("is-leaving");
+  function play() {
+    return new Promise((resolve) => {
+      const q = nextQuote();
+      textOut.textContent = `"${q.text}"`;
+      authorOut.textContent = q.author;
+      el.title = `${q.author}, ${q.source}`;
+      showing = true;
+      el.hidden = false;
+      void el.offsetWidth;
+      el.classList.add("is-on");     // 화면이 어두워지고, 곧바로 글이 빠르게 나타남
+      sfx.quote();
       setTimeout(() => {
-        $("quote-list").classList.remove("is-leaving");
-        showNewQuoteSet();
-      }, 600);
-    } else {
-      quoteSpot++;
-      updateQuoteSpot();
-      scheduleQuoteStep();
-    }
-  }, isLast ? LAST_SPOT_MS : SPOT_MS);
-}
-
-showNewQuoteSet({ withSound: false });
-
-// =========================================================
-// 일기 작성 영역 요소
-// =========================================================
-const editorEl = document.querySelector(".editor");
-const titleEl = $("diary-title");
-const textEl = $("diary-text");
-const saveBtn = $("save-btn");
-const statusEl = $("editor-status");
-const promptEl = $("writing-prompt");
-
-// =========================================================
-// 글쓰기 유도 문구 (작성 영역 위)
-// =========================================================
-const PROMPTS = [
-  "오늘 하루, 마음에 남은 장면 하나를 적어볼까요?",
-  "잘 쓰지 않아도 괜찮아요. 한 문장이면 충분해요.",
-  "오늘 가장 오래 머문 생각은 무엇이었나요?",
-  "누군가에게 하지 못한 말을 여기에 남겨도 좋아요.",
-  "지금 들리는 소리, 보이는 풍경부터 적어보세요.",
-];
-const PRAISES = [
-  "오늘도 한 페이지를 채웠어요. 수고했어요.",
-  "잘 적어두었어요. 마음이 조금 가벼워졌길.",
-  "기록 완료. 오늘의 당신이 여기에 남았어요.",
-  "좋은 문장이었어요. 내일도 기다릴게요.",
-];
-let promptIndex = 0;
-const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
-
-// 문구를 부드럽게 바꿈
-function setPrompt(text, success = false) {
-  promptEl.classList.add("is-fading");
-  setTimeout(() => {
-    promptEl.textContent = text;
-    promptEl.classList.toggle("is-success", success);
-    promptEl.classList.remove("is-fading");
-  }, 300);
-}
-
-// 아무것도 쓰지 않은 채로 있으면 30초마다 다른 유도 문구를 보여줌
-setInterval(() => {
-  if (textEl.value.trim() === "" && !promptEl.classList.contains("is-success")) {
-    promptIndex = (promptIndex + 1) % PROMPTS.length;
-    setPrompt(PROMPTS[promptIndex]);
-  }
-}, 30000);
-
-// =========================================================
-// 일기 저장 · 불러오기
-// =========================================================
-let entries = store.get(KEYS.entries, []); // [{ id, title, content, createdAt, updatedAt }]
-let editingId = null;                      // 기존 일기를 수정 중이면 그 id
-
-function setStatus(text) {
-  statusEl.textContent = text;
-}
-
-function persistEntries() {
-  if (!store.set(KEYS.entries, entries)) {
-    setStatus("저장 공간에 쓸 수 없어요 (시크릿 모드인지 확인해 주세요)");
-    return false;
-  }
-  return true;
-}
-
-// 작성 영역을 새 글 상태로
-function resetEditor() {
-  editingId = null;
-  titleEl.value = "";
-  textEl.value = "";
-  saveBtn.textContent = "Save";
-  setStatus("");
-  store.remove(KEYS.draft);
-  markEditing();
-}
-
-// 일기를 작성 영역으로 불러옴
-function loadEntry(entry) {
-  editingId = entry.id;
-  titleEl.value = entry.title;
-  textEl.value = entry.content;
-  saveBtn.textContent = "Update";
-  setStatus(`${formatDate(new Date(entry.createdAt))}의 일기를 수정 중`);
-  sfx.click();
-  markEditing();
-  textEl.focus();
-}
-
-// 애니메이션 클래스를 다시 붙여 재생
-function replay(el, className) {
-  el.classList.remove(className);
-  void el.offsetWidth;
-  el.classList.add(className);
-}
-
-function saveEntry() {
-  const content = textEl.value.trim();
-  if (!content) {
-    // 빈 글은 저장하지 않고 살짝 흔들어 알려줌
-    replay(editorEl, "is-shake");
-    sfx.error();
-    setPrompt("한 글자라도 적어야 저장할 수 있어요.");
-    textEl.focus();
-    return;
+        el.classList.remove("is-on"); // 어둠이 걷히며 글도 함께 사라짐
+        setTimeout(() => {
+          el.hidden = true;
+          showing = false;
+          resolve();
+        }, FADE_MS);
+      }, SHOW_MS);
+    });
   }
 
-  const now = new Date().toISOString();
-  const title = titleEl.value.trim() || "제목 없는 하루";
-
-  if (editingId) {
-    const entry = entries.find((e) => e.id === editingId);
-    if (entry) Object.assign(entry, { title, content, updatedAt: now });
-  } else {
-    entries.unshift({ id: Date.now().toString(36), title, content, createdAt: now, updatedAt: now });
-  }
-
-  if (!persistEntries()) return;
-
-  // 저장 성공 피드백: 화면 전체가 1.5초 동안 밝아지며 흐려졌다가 돌아옴
-  replay($("save-flash"), "is-on");
-  replay(editorEl, "is-saved");
-  sfx.save();
-  setPrompt(pick(PRAISES), true);
-  setTimeout(() => setPrompt(PROMPTS[promptIndex]), 6000);
-
-  entryPage = 0;
-  resetEditor();
-  renderEntries({ animate: true });
-}
-
-saveBtn.addEventListener("click", saveEntry);
-$("new-btn").addEventListener("click", () => {
-  resetEditor();
-  sfx.click();
-  setPrompt(PROMPTS[promptIndex]);
-  textEl.focus();
-});
-
-// Ctrl+S (Mac은 Cmd+S)로 저장
-document.addEventListener("keydown", (e) => {
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
-    e.preventDefault();
-    saveEntry();
-  }
-});
-
-// 작성 중인 글 임시 저장 — 새로고침해도 사라지지 않게
-let draftTimer;
-function saveDraft() {
-  clearTimeout(draftTimer);
-  draftTimer = setTimeout(() => {
-    store.set(KEYS.draft, { editingId, title: titleEl.value, content: textEl.value });
-  }, 400);
-}
-titleEl.addEventListener("input", saveDraft);
-textEl.addEventListener("input", saveDraft);
-
-// 글자를 칠 때마다 작은 타자 소리 (한글 조합 중에도 반응)
-textEl.addEventListener("keydown", (e) => {
-  if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.key.length === 1 || ["Enter", "Backspace", "Process"].includes(e.key)) sfx.type();
-});
-titleEl.addEventListener("keydown", (e) => {
-  if (!e.ctrlKey && !e.metaKey && (e.key.length === 1 || e.key === "Process")) sfx.type();
-});
-
-function restoreDraft() {
-  const draft = store.get(KEYS.draft, null);
-  if (!draft || (!draft.title && !draft.content)) return;
-  titleEl.value = draft.title;
-  textEl.value = draft.content;
-  if (draft.editingId && entries.some((e) => e.id === draft.editingId)) {
-    editingId = draft.editingId;
-    saveBtn.textContent = "Update";
-  }
-  setStatus("작성 중이던 글을 불러왔어요");
-}
-
-// =========================================================
-// 이전 일기 카드 (오른쪽)
-// =========================================================
-const ENTRIES_PER_PAGE = 3;
-let entryPage = 0;
-
-function deleteEntry(id) {
-  sfx.remove();
-  entries = entries.filter((e) => e.id !== id);
-  persistEntries();
-  if (editingId === id) resetEditor();
-  const pageCount = Math.max(1, Math.ceil(entries.length / ENTRIES_PER_PAGE));
-  entryPage = Math.min(entryPage, pageCount - 1);
-  renderEntries({ animate: true });
-}
-
-// ---------- 호버 시 글자 굴림 (Aaron Iker, "Button Hover Effects" 참고) ----------
-// 글자마다 span으로 나눠, 왼쪽 글자부터 0.04초씩 늦게 굴러 올라가게 함
-// 제목 → 본문 순서로 이어지도록 시작 번호(startIndex)를 받음
-const ROLL_STEP = 0.04;
-function makeRoll(text, startIndex = 0, extraClass = "") {
-  const frag = document.createDocumentFragment();
-  const sr = document.createElement("span");
-  sr.className = "sr-only";           // 화면 낭독기는 원래 문장 그대로 읽음
-  sr.textContent = text;
-  const wrap = document.createElement("span");
-  wrap.className = "roll" + (extraClass ? " " + extraClass : "");
-  wrap.setAttribute("aria-hidden", "true");
-  [...text].forEach((ch, i) => {
-    const span = document.createElement("span");
-    span.textContent = ch;
-    span.style.transitionDelay = `${((startIndex + i) * ROLL_STEP).toFixed(2)}s`;
-    wrap.appendChild(span);
-  });
-  frag.append(sr, wrap);
-  return frag;
-}
-
-// 일기 카드 본문 미리보기: 첫 문단의 앞부분 한 줄만
-function firstParagraph(text) {
-  return (text.split(/\n/).find((p) => p.trim()) || "").trim();
-}
-
-// 한 줄에 다 안 들어가면 넘치는 글자를 지우고 끝에 …를 붙임
-// (CSS 말줄임은 굴러 올라오는 글자까지 잘라버려서 직접 처리)
-function layoutEntryBody(body) {
-  const wrap = body.querySelector(".roll--body");
-  if (!wrap || !body.isConnected || body.offsetWidth === 0) return; // 안 보이는 화면에서는 나중에
-
-  // 앞서 잘라 둔 글자가 있으면 원래대로 되돌린 뒤 다시 잼
-  wrap.querySelectorAll(".is-ellipsis").forEach((e) => e.remove());
-  wrap.querySelectorAll("span[hidden]").forEach((e) => (e.hidden = false));
-
-  const spans = [...wrap.children];
-  const limit = wrap.clientWidth;
-  if (spans.length === 0 || wrap.scrollWidth <= limit) return;
-
-  const ellipsis = document.createElement("span");
-  ellipsis.className = "is-ellipsis";
-  ellipsis.textContent = "…";
-  ellipsis.style.transitionDelay = spans[spans.length - 1].style.transitionDelay;
-  wrap.appendChild(ellipsis);
-  for (let i = spans.length - 1; i >= 0 && wrap.scrollWidth > limit; i--) {
-    spans[i].hidden = true;
-  }
-  // … 바로 앞 공백은 숨김
-  for (let i = spans.length - 1; i >= 0; i--) {
-    if (spans[i].hidden) continue;
-    if (spans[i].textContent.trim() === "") spans[i].hidden = true;
-    break;
-  }
-}
-
-function layoutAllEntryBodies() {
-  document.querySelectorAll("#entry-list .card--entry .card__body").forEach(layoutEntryBody);
-}
-// 창 크기가 바뀌거나 글꼴이 늦게 로드되면 줄바꿈 위치가 달라지므로 다시 나눔
-let relayoutTimer;
-window.addEventListener("resize", () => {
-  clearTimeout(relayoutTimer);
-  relayoutTimer = setTimeout(layoutAllEntryBodies, 150);
-});
-if (document.fonts && document.fonts.ready) document.fonts.ready.then(layoutAllEntryBodies);
-
-function createEntryCard(entry, index) {
-  const card = document.createElement("article");
-  card.className = "card card--light card--entry" + (entry.id === editingId ? " is-editing" : "");
-  card.dataset.id = entry.id;
-  card.style.animationDelay = `${index * 0.12}s`; // 위 카드부터 차례로 내려옴
-  card.tabIndex = 0;
-  card.title = "클릭하면 작성 영역에서 다시 열어요";
-
-  const meta = document.createElement("p");
-  meta.className = "card__meta";
-  const title = document.createElement("span");
-  title.className = "card__title";
-  title.appendChild(makeRoll(entry.title));
-  const date = document.createElement("span");
-  date.className = "card__date";
-  date.textContent = formatDate(new Date(entry.createdAt)); // 날짜는 굴리지 않음
-  meta.append(title, date);
-
-  // 본문: 첫 문단 앞부분 한 줄. 글자는 제목에 이어 같은 간격으로 굴러 올라감
-  const preview = firstParagraph(entry.content).slice(0, 80);
-  const body = document.createElement("p");
-  body.className = "card__body";
-  body.appendChild(makeRoll(preview, [...entry.title].length, "roll--body"));
-
-  // 삭제 버튼: 한 번 누르면 "정말 삭제하시겠습니까?"로 바뀌고, 3초 안에 한 번 더 누르면 삭제
-  const del = document.createElement("button");
-  del.className = "card__delete";
-  del.textContent = "×";
-  del.setAttribute("aria-label", "이 일기 삭제");
-  del.addEventListener("click", (e) => {
-    e.stopPropagation();
-    if (del.classList.contains("is-confirm")) {
-      deleteEntry(entry.id);
-    } else {
-      sfx.click();
-      del.classList.add("is-confirm");
-      del.textContent = "정말 삭제하시겠습니까?";
-      setTimeout(() => {
-        del.classList.remove("is-confirm");
-        del.textContent = "×";
-      }, 3000);
-    }
-  });
-
-  card.append(del, meta, body);
-  card.addEventListener("click", () => loadEntry(entry));
-  card.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") loadEntry(entry);
-  });
-  return card;
-}
-
-// 수정 중인 카드 표시만 갱신
-function markEditing() {
-  document.querySelectorAll("#entry-list .card--entry").forEach((card) => {
-    card.classList.toggle("is-editing", card.dataset.id === editingId);
-  });
-}
-
-// animate: true면 카드가 위에서 천천히 내려오며 나타남 (페이지 넘김, 저장, 삭제, 처음 열 때)
-function renderEntries({ animate = false } = {}) {
-  const list = $("entry-list");
-  list.innerHTML = "";
-  list.classList.remove("is-dropping");
-  if (animate) {
-    void list.offsetWidth; // 애니메이션을 처음부터 다시 재생
-    list.classList.add("is-dropping");
-  }
-
-  if (entries.length === 0) {
-    const empty = document.createElement("article");
-    empty.className = "card card--empty";
-    empty.textContent = "아직 저장된 일기가 없어요.\n첫 페이지를 채워보세요.";
-    empty.style.whiteSpace = "pre-line";
-    list.appendChild(empty);
-    $("entry-dots").innerHTML = "";
-    return;
-  }
-
-  const pageCount = Math.ceil(entries.length / ENTRIES_PER_PAGE);
-  const start = entryPage * ENTRIES_PER_PAGE;
-  entries.slice(start, start + ENTRIES_PER_PAGE).forEach((entry, i) => {
-    list.appendChild(createEntryCard(entry, i));
-  });
-  layoutAllEntryBodies();
-
-  renderDots($("entry-dots"), pageCount, entryPage, (page) => {
-    entryPage = page;
-    renderEntries({ animate: true });
-  });
-}
-
-// =========================================================
-// txt 다운로드 / 업로드
-// 형식: 1줄 "# 제목", 2줄 "날짜", 빈 줄, 본문
-// =========================================================
-$("download-btn").addEventListener("click", () => {
-  const content = textEl.value;
-  if (!content.trim()) {
-    setPrompt("내려받을 내용이 아직 없어요.");
-    return;
-  }
-  const title = titleEl.value.trim() || "제목 없는 하루";
-  const entry = editingId && entries.find((e) => e.id === editingId);
-  const date = entry ? new Date(entry.createdAt) : new Date();
-
-  const text = `# ${title}\n${formatDate(date)}\n\n${content}\n`;
-  const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-
-  const a = document.createElement("a");
-  a.href = url;
-  // 파일명에 쓸 수 없는 문자는 _로 바꿈
-  const safeTitle = title.replace(/[\\/:*?"<>|]/g, "_");
-  a.download = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}_${safeTitle}.txt`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  setStatus("txt 파일로 내려받았어요");
-  sfx.click();
-});
-
-$("upload-input").addEventListener("change", (e) => {
-  const file = e.target.files[0];
-  e.target.value = ""; // 같은 파일을 다시 고를 수 있게 초기화
-  if (!file) return;
-
-  const reader = new FileReader();
-  reader.onload = () => {
-    const lines = String(reader.result).replace(/^﻿/, "").replace(/\r\n/g, "\n").split("\n");
-    let title = file.name.replace(/\.txt$/i, "");
-    let body = lines;
-
-    // 이 앱에서 내려받은 형식이면 제목/날짜 줄을 분리
-    if (lines[0] && lines[0].startsWith("# ")) {
-      title = lines[0].slice(2).trim();
-      body = lines.slice(1);
-      if (body[0] && /^\d{4}\. \d{2}\. \d{2}$/.test(body[0].trim())) body = body.slice(1);
-      if (body[0] === "") body = body.slice(1);
-    }
-
-    // 불러온 글은 새 일기로 작성 영역에 넣음 (저장은 사용자가 Save로)
-    editingId = null;
-    saveBtn.textContent = "Save";
-    titleEl.value = title;
-    textEl.value = body.join("\n").trimEnd();
-    setStatus(`"${file.name}"을 불러왔어요. Save를 눌러 저장하세요`);
-    sfx.click();
-    saveDraft();
-    markEditing();
+  return {
+    // 겹치면 차례로 보여줌. 끝나면(어둠이 걷히면) 이어지는 일을 할 수 있게 Promise를 돌려줌
+    show() {
+      chain = chain.then(play);
+      return chain;
+    },
+    isShowing: () => showing,
   };
-  reader.onerror = () => setStatus("파일을 읽지 못했어요");
-  reader.readAsText(file, "utf-8");
-});
+})();
+
+// =========================================================
+// 게이지(Amount of Diary Writing)와 별
+// - 일기를 저장하면 +25
+// - 쓰다가 30초 멈추면 / 다른 탭에 30초 있다 오면: 게이지가 5초간 깜빡임
+// - 1분 이상 멈추거나 / 다른 탭에 1분 이상 있다 오면: 명언 후 -3
+//   (멈춘 채로 계속 있으면 1분마다 명언 없이 -3)
+// - 100이 되면 오른쪽 위에 별이 하나 생기고 게이지는 0으로
+// =========================================================
+const gauge = (() => {
+  const fill = $("gauge-fill");
+  const pointsOut = $("gauge-points");
+  const box = $("gauge");
+  const state = Object.assign({ points: 0, stars: 0 }, store.get(KEYS.progress, {}));
+
+  function save() {
+    store.set(KEYS.progress, state);
+  }
+  function render() {
+    fill.style.width = `${state.points}%`;
+    pointsOut.textContent = state.points;
+    renderStars();
+  }
+  function renderStars(newOne = false) {
+    const box = $("stars");
+    box.innerHTML = "";
+    for (let i = 0; i < state.stars; i++) {
+      const star = document.createElement("span");
+      star.className = "star" + (newOne && i === state.stars - 1 ? " is-new" : "");
+      star.textContent = "★";
+      box.appendChild(star);
+    }
+    box.setAttribute("aria-label", `별 ${state.stars}개`);
+  }
+  // 숫자가 차오르는 모습
+  function countTo(from, to) {
+    const start = performance.now();
+    const dur = 900;
+    function step(now) {
+      const t = Math.min(1, (now - start) / dur);
+      pointsOut.textContent = Math.round(from + (to - from) * t);
+      if (t < 1) requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  }
+
+  return {
+    render,
+    add(n) {
+      const from = state.points;
+      const to = Math.max(0, Math.min(100, from + n));
+      fill.style.width = `${to}%`;
+      countTo(from, to);
+      if (to >= 100) {
+        // 가득 차면 → 별 하나 추가, 게이지는 0으로
+        setTimeout(() => {
+          state.stars += 1;
+          state.points = 0;
+          save();
+          renderStars(true);
+          sfx.save();
+          box.classList.add("is-resetting");
+          fill.style.width = "0%";
+          pointsOut.textContent = 0;
+          setTimeout(() => box.classList.remove("is-resetting"), 700);
+        }, 1100);
+      }
+      state.points = to;
+      save();
+    },
+    blink() {
+      replay(box, "is-blink"); // 5초간 깜빡임 (style.css)
+    },
+  };
+})();
+
+// =========================================================
+// 쓰다가 멈춤 / 다른 탭에 갔다 옴 감지
+// (제목이나 내용에 글이 있고, Writing 화면에 있을 때만)
+// =========================================================
+const idle = (() => {
+  const BLINK_AFTER = 30 * 1000;
+  const PENALTY_AFTER = 60 * 1000;
+  let lastActive = Date.now();
+  let stage = 0;        // 0: 아직, 1: 깜빡임 했음, 2 이상: 감소한 횟수 + 1
+  let hiddenAt = null;
+
+  const writingActive = () => $("writing").classList.contains("is-active");
+  const hasWriting = () => titleEl.value.trim() !== "" || textEl.value.trim() !== "";
+
+  function reset() {
+    lastActive = Date.now();
+    stage = 0;
+  }
+  function penalty(withQuote) {
+    if (withQuote) quoteOverlay.show().then(() => gauge.add(-3));
+    else gauge.add(-3);
+  }
+
+  // 1초마다 확인
+  setInterval(() => {
+    if (document.hidden || quoteOverlay.isShowing()) return;   // 잠시 멈춤 (시간은 이어서 셈)
+    if (!writingActive() || !hasWriting() || !postsEl.hidden) {  // 쓰는 중이 아니면 처음부터
+      reset();
+      return;
+    }
+    const idleMs = Date.now() - lastActive;
+    if (stage === 0 && idleMs >= BLINK_AFTER) {
+      stage = 1;
+      gauge.blink();
+    } else if (stage >= 1 && idleMs >= PENALTY_AFTER * stage) {
+      penalty(stage === 1);   // 처음 1분은 명언과 함께, 그 뒤 1분마다는 명언 없이
+      stage += 1;
+    }
+  }, 1000);
+
+  // 다른 탭·창에 갔다가 돌아왔을 때
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      hiddenAt = Date.now();
+      return;
+    }
+    if (hiddenAt === null) return;
+    const away = Date.now() - hiddenAt;
+    hiddenAt = null;
+    if (writingActive() && hasWriting() && !quoteOverlay.isShowing()) {
+      if (away >= PENALTY_AFTER) penalty(true);
+      else if (away >= BLINK_AFTER) gauge.blink();
+    }
+    reset();
+  });
+
+  // 글을 쓰면 멈춤 시간을 처음부터
+  ["input", "keydown"].forEach((ev) => {
+    titleEl.addEventListener(ev, reset);
+    textEl.addEventListener(ev, reset);
+  });
+
+  return { reset };
+})();
+
 
 // =========================================================
 // 배경 영상 (Background 화면)
@@ -1177,7 +1270,10 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && document.body.classList.contains("is-video-mode")) setVideoMode(false);
 });
 
+
 // ---------- 시작 ----------
 restoreDraft();
-renderEntries({ animate: true });
+autosize();
+renderEntries();
+gauge.render();
 restoreBackground();
