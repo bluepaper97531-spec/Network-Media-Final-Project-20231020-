@@ -6,11 +6,12 @@
   <title>디지털 일기장</title>
   <!-- 글꼴은 assets/fonts에 포함 (style.css의 @font-face). 자주 쓰는 글꼴은 미리 받아 둠 -->
   <link rel="preload" href="assets/fonts/NanumSquareR.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="assets/fonts/NanumSquare_acEB.woff2" as="font" type="font/woff2" crossorigin />
   <!-- 최신 버전 확인: GitHub Pages가 이 페이지를 약 10분간 캐시하므로,
        열 때 version.txt(캐시 안 함)를 확인해 옛 페이지면 한 번 새로고침 -->
   <script>
     (function () {
-      var PAGE_VERSION = "20261208-1";
+      var PAGE_VERSION = "20261208-2";
       fetch("version.txt?t=" + Date.now(), { cache: "no-store" })
         .then(function (r) { return r.ok ? r.text() : ""; })
         .then(function (latest) {
@@ -24,7 +25,7 @@
         .catch(function () {});
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=20261208-1" />
+  <link rel="stylesheet" href="style.css?v=20261208-2" />
 </head>
 <body>
 
@@ -52,7 +53,7 @@
       <!-- 왼쪽 위: 작성 칸 -->
       <div class="compose">
         <div class="compose__head">
-          <input class="compose__title" id="diary-title" type="text" placeholder="제목" maxlength="40" aria-label="제목" />
+          <textarea class="compose__title" id="diary-title" rows="1" placeholder="제목" maxlength="40" aria-label="제목"></textarea>
           <button class="fade-btn new-btn" id="new-btn" title="새로 쓰기 (지금 쓰던 내용을 비워요)" aria-label="새로 쓰기">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
           </button>
@@ -99,7 +100,7 @@
           </form>
           <p class="url-message" id="url-message" role="status"></p>
           <div class="video-mode-row">
-            <button type="button" class="btn btn--ghost" id="video-mode-btn" title="UI를 숨기고 유튜브 화면을 직접 누를 수 있게 합니다">영상 조작</button>
+            <button type="button" class="btn btn--ghost" id="video-mode-btn" title="UI를 숨기고 유튜브 화면을 직접 누를 수 있게 합니다">영상 건너뛰기</button>
             <span class="video-mode-hint">광고가 나오면 눌러서 '건너뛰기'를 직접 누르세요.</span>
           </div>
           <div class="sliders">
@@ -123,7 +124,7 @@
   </main>
 
   <!-- ===== 영상 조작 모드에서만 보이는 복귀 버튼 ===== -->
-  <button type="button" class="btn video-exit" id="video-mode-exit" hidden>돌아가기 (Esc)</button>
+  <button type="button" class="btn video-exit" id="video-mode-exit" hidden title="Esc 키로도 돌아갈 수 있어요">돌아가기</button>
 
   <!-- ===== 일기 목록 (Posts를 눌렀을 때만) — 바탕을 누르면 닫힘 ===== -->
   <div class="posts" id="posts" hidden>
@@ -150,6 +151,6 @@
     <span id="clock-time">PM 14:23</span>
   </footer>
 
-  <script src="script.js?v=20261208-1"></script>
+  <script src="script.js?v=20261208-2"></script>
 </body>
 </html>

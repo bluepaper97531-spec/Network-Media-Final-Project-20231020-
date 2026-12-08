@@ -249,19 +249,12 @@ function replay(el, className) {
 }
 
 // =========================================================
-// 작성 칸 크기: 제목 칸은 글자 수만큼 가로로, 내용 칸은 쓰는 만큼 아래로 자라남
+// 작성 칸 크기: 제목·내용 칸 모두 폭은 고정, 글이 길어지면 아래로 자라남
 // =========================================================
-const TITLE_MIN = 60;   // px
-const TITLE_MAX = 420;
-const measureCtx = document.createElement("canvas").getContext("2d");
 function autosizeTitle() {
-  // 글자 폭을 직접 재서(좌우 여백 포함) 제목 칸 너비를 맞춤
-  const cs = getComputedStyle(titleEl);
-  measureCtx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-  const text = titleEl.value || titleEl.placeholder;
-  const pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
-  const w = Math.ceil(measureCtx.measureText(text).width + pad + 6);
-  titleEl.style.width = `${Math.min(Math.max(w, TITLE_MIN), TITLE_MAX)}px`;
+  titleEl.style.height = "auto";
+  titleEl.style.height = `${titleEl.scrollHeight}px`;
+  autosizeText(); // 제목이 길어지면 내용 칸 위치도 내려가므로 다시 맞춤
 }
 function autosizeText() {
   textEl.style.height = "auto";
@@ -274,11 +267,17 @@ function autosizeText() {
 }
 function autosize() {
   autosizeTitle();
-  autosizeText();
 }
 titleEl.addEventListener("input", autosizeTitle);
 textEl.addEventListener("input", autosizeText);
-window.addEventListener("resize", autosizeText);
+window.addEventListener("resize", autosize);
+// 제목에서 Enter를 누르면 줄을 바꾸지 않고 내용 칸으로
+titleEl.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.isComposing) {
+    e.preventDefault();
+    textEl.focus();
+  }
+});
 
 // =========================================================
 // 일기 저장 · 불러오기
@@ -527,7 +526,7 @@ window.addEventListener("resize", () => {
 });
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => {
   layoutAllEntryBodies();
-  autosizeTitle();
+  autosize();
 });
 
 // =========================================================
@@ -701,7 +700,8 @@ const quoteOverlay = (() => {
   const el = $("quote-overlay");
   const textOut = $("quote-text");
   const authorOut = $("quote-author");
-  const SHOW_MS = 8000;  // 명언이 보이는 시간
+  const SHOW_MS = 8000;  // 그냥 두면 이 시간 뒤 자동으로 닫힘
+  const CLICKABLE_AFTER = 750; // 글씨가 다 나타난 뒤부터 클릭으로 닫을 수 있음 (style.css 페이드인 시간)
   const FADE_MS = 1000;  // 어둠이 걷히며 글이 사라지는 시간 (style.css와 같게)
   let deck = [];
   let showing = false;
@@ -732,14 +732,27 @@ const quoteOverlay = (() => {
       void el.offsetWidth;
       el.classList.add("is-on");     // 화면이 어두워지고, 곧바로 글이 빠르게 나타남
       sfx.quote();
-      setTimeout(() => {
+
+      let closed = false;
+      function close() {
+        if (closed) return;
+        closed = true;
+        clearTimeout(autoTimer);
+        el.removeEventListener("click", onClick);
         el.classList.remove("is-on"); // 어둠이 걷히며 글도 함께 사라짐
         setTimeout(() => {
           el.hidden = true;
           showing = false;
           resolve();
         }, FADE_MS);
-      }, SHOW_MS);
+      }
+      const shownAt = performance.now();
+      function onClick(e) {
+        e.stopPropagation();
+        if (performance.now() - shownAt >= CLICKABLE_AFTER) close();
+      }
+      el.addEventListener("click", onClick);
+      const autoTimer = setTimeout(close, SHOW_MS);
     });
   }
 
