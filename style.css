@@ -300,7 +300,11 @@ main { position: relative; min-height: 0; }
 }
 .compose__badges[hidden], .badge[hidden] { display: none; }
 .badge {
-  padding: calc(2 * var(--u)) calc(14 * var(--u));
+  display: inline-flex;
+  align-items: center;
+  height: calc(23 * var(--u));
+  padding: calc(2 * var(--u)) calc(14 * var(--u)) 0;   /* 나눔스퀘어는 글자가 살짝 위에 붙어 보여 위쪽에 2u를 더 줌 */
+  line-height: 1;
   background: rgba(170, 30, 30, 0.6);
   font-size: calc(17 * var(--u));
   color: #fff;
@@ -349,7 +353,7 @@ main { position: relative; min-height: 0; }
 .quote-dock__text {
   margin-top: calc(12 * var(--u));
   font-family: "NanumSquareAc", "NanumSquare", sans-serif;
-  font-weight: 800;
+  font-weight: 400;
   font-size: calc(17 * var(--u));
   line-height: 1.35;
   word-break: keep-all;
@@ -417,7 +421,7 @@ main { position: relative; min-height: 0; }
 }
 .gauge__icon { width: calc(17 * var(--u)); height: calc(17 * var(--u)); stroke: #fff; stroke-width: 1.2; fill: none; }
 .gauge__label { font-weight: 700; flex: 1; }
-.gauge__points { font-size: calc(16 * var(--u)); }
+.gauge__points { font-size: calc(16 * var(--u)); transition: color 0.4s; }
 .gauge__points b { font-weight: 700; }
 .gauge__bar { height: calc(20 * var(--u)); background: rgba(255, 255, 255, 0.12); }
 .gauge__fill {
@@ -427,6 +431,15 @@ main { position: relative; min-height: 0; }
   transition: width 0.9s var(--ease);
 }
 .gauge.is-resetting .gauge__fill { transition-duration: 0.6s; }
+/* 평소엔 Posts·Save처럼 흐리게, 마우스를 올리면 선명 */
+.gauge { opacity: 0.4; transition: opacity 0.35s ease; }
+.gauge:hover { opacity: 1; }
+/* 별 5개: 항상 선명 + 게이지는 빨간 줄무늬, 점수는 회색 */
+.gauge.is-max { opacity: 1; }
+.gauge.is-max .gauge__fill {
+  background: repeating-linear-gradient(-45deg, #d32121 0 calc(6 * var(--u)), #3a0505 calc(6 * var(--u)) calc(12 * var(--u)));
+}
+.gauge.is-max .gauge__points { color: #8f8f8f; }
 /* 쓰다가 멈추면 5초간 깜빡임 */
 .gauge.is-blink { animation: gauge-blink 5s linear; }
 .gauge.is-blink .gauge__fill { animation: gauge-fill-blink 5s steps(1); }
@@ -740,6 +753,47 @@ main { position: relative; min-height: 0; }
   color: var(--ink);
 }
 .url-form input::placeholder { color: #999; font-style: italic; }
+/* 별 5개: URL 칸 잠금. 누르면 빨간 Cross Bar
+   (위 절반은 왼쪽에서, 아래 절반은 오른쪽에서 채워졌다가 반대로 빠져나감)
+   참고: alphardex, "Button Collection" (CodePen VwwVLdM) 의 Cross Bar */
+.url-form { position: relative; overflow: hidden; border-radius: calc(4.1 * var(--u)); }
+.url-form.is-locked input { cursor: not-allowed; }
+.url-form::before,
+.url-form::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: 50%;
+  z-index: 1;
+  background: #d32121;
+  transform: scaleX(0);
+  pointer-events: none;
+}
+.url-form::before { top: 0; transform-origin: left; }
+.url-form::after { top: 50%; transform-origin: right; }
+.url-form.is-crossbar::before { animation: crossbar-top 1.3s ease forwards; }
+.url-form.is-crossbar::after { animation: crossbar-bottom 1.3s ease forwards; }
+@keyframes crossbar-top {
+  0%   { transform: scaleX(0); transform-origin: left; }
+  38%  { transform: scaleX(1); transform-origin: left; }
+  62%  { transform: scaleX(1); transform-origin: right; }
+  100% { transform: scaleX(0); transform-origin: right; }
+}
+@keyframes crossbar-bottom {
+  0%   { transform: scaleX(0); transform-origin: right; }
+  38%  { transform: scaleX(1); transform-origin: right; }
+  62%  { transform: scaleX(1); transform-origin: left; }
+  100% { transform: scaleX(0); transform-origin: left; }
+}
+/* 효과 동안 글씨는 하얗게, 빨간 막대 위로 */
+.url-form input { position: relative; }
+.url-form.is-crossbar input { animation: crossbar-text 1.3s ease; }
+.url-form.is-crossbar input::placeholder { animation: crossbar-text 1.3s ease; }
+@keyframes crossbar-text {
+  0%, 100% { }
+  15%, 80% { color: #fff; background: transparent; z-index: 2; }
+}
 .url-message { min-height: calc(21.6 * var(--u)); margin: calc(8.1 * var(--u)) 0 calc(5.4 * var(--u)); font-size: calc(14.9 * var(--u)); color: var(--accent-yellow); text-align: center; text-shadow: var(--text-shadow); }
 .video-mode-row { display: flex; justify-content: center; align-items: center; gap: calc(13.5 * var(--u)); margin: calc(2.7 * var(--u)) 0 calc(16.2 * var(--u)); }
 .video-mode-hint { font-size: calc(14.9 * var(--u)); color: #ddd; text-shadow: var(--text-shadow); }
@@ -759,6 +813,13 @@ input[type="range"] {
   outline: none;
   cursor: pointer;
 }
+input[type="range"].is-limited {
+  background:
+    linear-gradient(to right, #ddd 0 var(--limit), transparent var(--limit)),
+    repeating-linear-gradient(-45deg, #e53935 0 calc(4 * var(--u)), #5a0f0f calc(4 * var(--u)) calc(8 * var(--u)));
+}
+input[type="range"]:disabled { cursor: not-allowed; }
+input[type="range"]:disabled::-webkit-slider-thumb { background: #888; }
 input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none;
   width: calc(16.2 * var(--u)); height: calc(16.2 * var(--u));

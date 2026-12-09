@@ -354,13 +354,29 @@ function makeEditor(el, { singleLine = false, maxLength = Infinity, decorate = (
   }
 
   el.addEventListener("compositionstart", () => (composing = true));
+  // 조합이 끝나면 바로 다음 글자의 조합이 이어서 시작될 수 있어서(Windows 한글 입력기),
+  // 한 박자 늦게 '조합 중이 아닐 때만' 다시 그림
   el.addEventListener("compositionend", () => {
     composing = false;
-    render();
-    el.dispatchEvent(new Event("input")); // 글자 수·저장 등 다른 처리도 갱신
+    setTimeout(() => {
+      if (composing) return;
+      render();
+      el.dispatchEvent(new Event("input")); // 글자 수·저장 등 다른 처리도 갱신
+    }, 0);
   });
   el.addEventListener("input", (e) => {
-    if (e.isComposing || composing) return;
+    if (e.isComposing) return;
+    composing = false; // 조합 끝 신호를 놓쳤어도 여기서 풀림
+    render();
+  });
+  // 안전장치: 키를 뗐을 때·칸을 떠날 때도 조합 중이 아니면 다시 그림
+  el.addEventListener("keyup", (e) => {
+    if (e.isComposing) return;
+    composing = false;
+    render();
+  });
+  el.addEventListener("blur", () => {
+    composing = false;
     render();
   });
   // 붙여 넣기는 꾸밈 없는 글자만
@@ -398,12 +414,28 @@ const MIN_CHARS = 500;
 // ---------- 욕설·비속어 (★3) ----------
 // 목록: npm "badwords-ko" (MIT, © Michael Price) — 일반 글에서 오감지되는 몇 단어는 뺌
 const PROFANITY_EXCLUDE = new Set(["앰", "덬", "🚬"]);
-const PROFANITY = BADWORDS_KO.filter((w) => !PROFANITY_EXCLUDE.has(w))
+// 목록에 없던 흔한 욕설·초성 욕설·영어 욕설·영문 자판으로 친 욕설(tlqkf=시발) 보강
+const PROFANITY_EXTRA = [
+  "ㅅㅂ", "ㅂㅅ", "ㅄ", "ㅆㅂ", "ㅈㄹ", "ㄲㅈ", "ㄷㅊ", "ㅈㄴ", "ㅁㅊ", "ㅅㄲ",
+  "씹", "시바", "씨바", "씨팔", "시팔", "씨빨", "시빨", "씨벌", "시벌", "십팔", "썅", "쌍년", "쌍놈",
+  "미친", "미친놈", "미친년", "새끼", "개새", "개색기", "개색히", "등신", "병신", "븅신", "빙신",
+  "꺼져", "닥쳐", "닥치라", "엿먹", "엿이나", "니미", "느금", "니애미", "니엄마", "지랄", "존나", "졸라",
+  "fuck", "shit", "bitch", "asshole", "bastard", "damn", "motherfucker", "wtf", "stfu",
+  "tlqkf", "qudtls", "wlfkf", "whssk", "tlqk", "ssibal", "sibal", "shibal",
+];
+const PROFANITY = [...new Set([...BADWORDS_KO, ...PROFANITY_EXTRA])]
+  .filter((w) => !PROFANITY_EXCLUDE.has(w))
+  .map((w) => w.toLowerCase())
   .sort((a, b) => b.length - a.length); // 긴 단어부터
 // 욕설이 들어 있지만 정상적인 낱말
-const PROFANITY_ALLOW = ["시발점", "시발역", "시발택시", "시발자동차", "병신년"];
+const PROFANITY_ALLOW = [
+  "시발점", "시발역", "시발택시", "시발자동차", "병신년",
+  "새끼고양이", "새끼 고양이", "새끼손가락", "새끼발가락", "새끼줄", "새끼강아지", "새끼 강아지",
+  "미친듯", "미친 듯", "시바견", "시바 견", "닥치는",
+  "씹다", "씹어", "씹고", "씹는", "씹었", "씹을", "씹으", "씹히", "곱씹",
+];
 
-// 숫자·영문·기호로 끼워 넣은 변형(시1발, 시.발)도 잡도록 한글·자모·이모지만 남기고 비교
+// 숫자·기호로 끼워 넣은 변형(시1발, 시.발)도 잡도록 한글·자모·영문(소문자로)·이모지만 남기고 비교
 function findProfanity(text) {
   const keep = [];   // 남긴 글자의 원래 위치
   let norm = "";
@@ -411,8 +443,8 @@ function findProfanity(text) {
   let idx = 0;
   for (const ch of chars) {
     const len = ch.length;
-    if (/[가-힣ㄱ-ㅎㅏ-ㅣ☀-⟿\u{1F300}-\u{1FAFF}凸\s]/u.test(ch)) {
-      norm += ch;
+    if (/[가-힣ㄱ-ㅎㅏ-ㅣa-zA-Z☀-⟿\u{1F300}-\u{1FAFF}凸\s]/u.test(ch)) {
+      norm += ch.toLowerCase();
       for (let k = 0; k < len; k++) keep.push(idx + k);
     }
     idx += len;
@@ -470,6 +502,15 @@ const GRAMMAR_RULES = [
   [/애띠/g, "앳되"], [/넓직/g, "널찍"], [/바램(?=[이을은도]|[\s.!?,]|$)/gm, "바람"],
   [/(할|갈|볼|올|줄|잘|쓸|놀)려고/g, "하려고 등"], [/햇다|햇어|갓다|왓다/g, "했다/갔다/왔다"],
   [/것같/g, "것 같"], [/(?<=[가-힣])  +(?=[가-힣])/g, "띄어쓰기 한 칸"],
+  // 보강
+  [/거에요|꺼에요|꺼예요/g, "거예요"], [/뭐에요/g, "뭐예요"], [/있슴|없슴/g, "있음/없음"],
+  [/수 밖에/g, "수밖에"], [/몇개/g, "몇 개"], [/몇칠/g, "며칠"], [/가르키/g, "가리키"],
+  [/설레임/g, "설렘"], [/삼가하/g, "삼가"], [/되뇌이/g, "되뇌"], [/내꺼|너꺼|니꺼/g, "내 거"],
+  [/일찌기/g, "일찍이"], [/어떡게/g, "어떻게"], [/괜찬/g, "괜찮"], [/그렇치/g, "그렇지"],
+  [/어떻튼|아뭏든/g, "아무튼"], [/번번히/g, "번번이"], [/깊숙히/g, "깊숙이"], [/가까히/g, "가까이"],
+  [/꾸준이/g, "꾸준히"], [/조용이/g, "조용히"], [/천천이/g, "천천히"], [/건들이/g, "건드리"],
+  [/됀/g, "된"], [/됄/g, "될"], [/햇(?=[다어고지네])/g, "했"], [/(?<=[가-힣])엇(?=[다어고지네])/g, "었"],
+  [/(?<=[가-힣])겟(?=[다어고지네습])/g, "겠"], [/않(?=하|해|했|함|할)/g, "안"], [/어의가/g, "어이가"],
 ];
 function findGrammar(text) {
   const marks = [];
@@ -484,6 +525,17 @@ function findGrammar(text) {
   // ㄹ께 → ㄹ게 (할께, 갈께요…): 받침이 ㄹ인 글자 뒤의 '께'
   for (const m of text.matchAll(/([가-힣])께(?=요|[\s.!?,~]|$)/gm)) {
     if (hasRieul(m[1])) marks.push({ start: m.index, end: m.index + 2, cls: "mark-grammar", fix: "ㄹ게" });
+  }
+  // ㄹ꺼야 → ㄹ 거야, ㄹ껄 → ㄹ걸, ㄹ때 → ㄹ 때 (받침 ㄹ 뒤)
+  for (const m of text.matchAll(/([가-힣])(꺼(?=야|예|에|다|라|니|지)|껄|때(?=[\s,.!?]|$|마다|는|도|가|에|까지|부터|면|쯤))/gm)) {
+    if (hasRieul(m[1])) marks.push({ start: m.index, end: m.index + m[0].length, cls: "mark-grammar", fix: "ㄹ 거/ㄹ걸/ㄹ 때" });
+  }
+  // 율/률: 받침이 없거나 ㄴ이면 '율', 그 밖의 받침이면 '률' (비율, 확률, 백분율)
+  for (const m of text.matchAll(/([가-힣])(율|률)/g)) {
+    const c = m[1].charCodeAt(0) - 0xac00;
+    const fin = c % 28;
+    const wantYul = fin === 0 || fin === 4;
+    if ((m[2] === "율") !== wantYul) marks.push({ start: m.index, end: m.index + 2, cls: "mark-grammar", fix: wantYul ? "율" : "률" });
   }
   // ㄹ수있다 → ㄹ 수 있다 (할수있다, 갈수없다…)
   for (const m of text.matchAll(/([가-힣])수(있|없)/g)) {
@@ -544,6 +596,15 @@ function saveBlockReason() {
 
 // 별 개수가 바뀌면 제한을 다시 적용
 const TITLE_PLACEHOLDER = "제목";
+// 별 개수(0~5)에 따라 바뀌는 본문 칸 안내 문구
+const TEXT_PLACEHOLDERS = [
+  "적고 싶은 내용을 적으세요.\n이 일기는 누구보다 당신을 위해 써내려 가는 글입니다.",
+  "타인의 도움을 구하는 것은 부끄러운 일이 아닙니다.\n좋은 글을 쓰고자 하는 바람을 이뤄내세요.",
+  "자신을 되돌아보는 것은 단순한 문장 몇 개로 그칠 문제가 아닙니다.\n일기를 쓰는 이 순간에는 자신을 깊이 되돌아보세요.",
+  "올바르지 못한 표현을 사용해야만 자신을 드러낼 수 있는 건 아닙니다.\n자기 자신을 소중히 여기는 글을 써내려 가세요.",
+  "자신의 부족한 모습을 직시하는 것은 부끄러운 일이 아닙니다.\n일기를 쓰면서 자신의 잘못된 마음 뿐만 아니라 지식까지 함께 고쳐 나가세요.",
+  "단순한 하나의 문장으로 자신을 정의하는 것은 잘못된 행동입니다.\n더 이상 부적절한 방식으로 자신을 얽매는 글쓰기를 이어 나가지 마세요.",
+];
 const TITLE_LOCKED_PLACEHOLDER = "(오늘 날짜로 자동 배정됨. 수정 불가.)";
 function applyRestrictions() {
   // ★5: 제목 칸 잠금
@@ -554,12 +615,16 @@ function applyRestrictions() {
   titleEl.dataset.placeholder = locked ? TITLE_LOCKED_PLACEHOLDER : TITLE_PLACEHOLDER;
   titleEl.setAttribute("aria-disabled", locked);
   if (locked && !editingId) titleEl.value = "";
+  textEl.dataset.placeholder = TEXT_PLACEHOLDERS[Math.min(STARS, 5)];
   // ★1: 상시 명언
   quoteDock.setVisible(STARS >= 1);
+  // Background 제한 (슬라이더 상한, ★5 URL 잠금·영상 정지)
+  applyBackgroundLimits();
   // ★3·★4: 글자 꾸밈 다시 그리기
   titleEditor.render(titleEl.value);
   textEditor.render(textEl.value);
   updateBadges();
+  autosize();
 }
 
 // 저장 거부: 본문 칸에 빨간 띠가 왼쪽에서 오른쪽으로 지나감
@@ -574,7 +639,20 @@ function rejectSave(reason) {
 // 작성 칸 크기: 제목·내용 칸 모두 폭은 고정, 글이 길어지면 아래로 자라남
 // (편집 칸은 저절로 자라므로, 내용 칸이 화면 아래를 넘지 않게 최대 높이만 정함)
 // =========================================================
+// 안내 문구가 몇 줄로 접히든 잘리지 않게, 비어 있을 때의 최소 높이를 문구에 맞춘다
+function fitPlaceholder() {
+  if (!textEl.clientWidth) return; // 탭이 숨겨져 있으면 다음 기회에
+  const probe = document.createElement("div");
+  probe.className = textEl.className;
+  probe.style.cssText = `position:absolute;visibility:hidden;left:-9999px;top:0;min-height:0;max-height:none;height:auto;width:${textEl.clientWidth}px;box-sizing:border-box`;
+  probe.textContent = textEl.dataset.placeholder || "";
+  textEl.parentNode.appendChild(probe);
+  const h = probe.offsetHeight;
+  probe.remove();
+  textEl.style.minHeight = h ? `${h}px` : "";
+}
 function autosize() {
+  fitPlaceholder();
   const top = textEl.getBoundingClientRect().top;
   const badges = $("compose-badges").hidden ? 0 : $("compose-badges").offsetHeight + 16;
   textEl.style.maxHeight = `${Math.max(120, window.innerHeight - top - 80 - badges)}px`;
@@ -1174,6 +1252,7 @@ const gauge = (() => {
       box.appendChild(star);
     }
     box.classList.toggle("is-max", isMax()); // 5개가 되면 회색
+    $("gauge").classList.toggle("is-max", isMax()); // 게이지: 빨간 줄무늬, 항상 선명
     box.setAttribute("aria-label", `별 ${state.stars}개${isMax() ? " (최대)" : ""}`);
   }
   // 숫자가 차오르는 모습
@@ -1318,7 +1397,13 @@ const soundEl = $("sound");
 const effectsEl = $("effects");
 
 const URL_HINT = "YouTube 또는 mp4 링크를 붙여넣고 Enter를 누르세요.";
-let settings = Object.assign({ url: "", lighting: 70, sound: 50, effects: 60 }, store.get(KEYS.settings, {}));
+const SETTINGS_DEFAULTS = { url: "", lighting: 80, sound: 50, effects: 50 };
+const SETTINGS_VERSION = 2; // 기본값을 80/50/50으로 바꾸면서 모두 한 번 초기화 (2026-12-09)
+let settings = Object.assign({}, SETTINGS_DEFAULTS, store.get(KEYS.settings, {}));
+if (settings.v !== SETTINGS_VERSION) {
+  settings = Object.assign({}, settings, { lighting: 80, sound: 50, effects: 50, v: SETTINGS_VERSION });
+  store.set(KEYS.settings, settings);
+}
 let activeBackend = null;  // 현재 재생 중인 방식 (html5Backend 또는 youtubeBackend)
 let soundUnlocked = false; // 브라우저 자동재생 정책: 첫 클릭 전에는 음소거로만 재생 가능
 
@@ -1530,6 +1615,10 @@ async function setBackground(url, { save = true } = {}) {
 
 $("url-form").addEventListener("submit", (e) => {
   e.preventDefault();
+  if (STARS >= 5) {
+    rejectUrl();
+    return;
+  }
   sfx.click();
   setBackground(urlInput.value);
 });
@@ -1602,22 +1691,88 @@ function applySound() {
   if (activeBackend) activeBackend.setVolume(v, !soundUnlocked || v === 0);
 }
 
-lightingEl.addEventListener("input", () => {
-  applyLighting();
-  settings.lighting = Number(lightingEl.value);
-  saveSettings();
-});
-soundEl.addEventListener("input", () => {
-  soundUnlocked = true; // 슬라이더를 만졌다면 소리를 원한다는 뜻
-  settings.sound = Number(soundEl.value);
-  applySound();
-  saveSettings();
-});
+// ---------- 별에 따른 상한 (별이 늘수록 쌓임) ----------
+//  ★1 사운드·이펙트 ≤ 60 / ★2 라이팅 ≤ 50 / ★3 셋 다 ≤ 30 / ★4 라이팅·사운드 ≤ 15
+//  ★5 셋 다 0으로 고정 + URL 칸 잠금 + 틀어져 있던 영상 정지
+function bgLimits() {
+  const lim = { lighting: 100, sound: 100, effects: 100 };
+  if (STARS >= 1) { lim.sound = 60; lim.effects = 60; }
+  if (STARS >= 2) lim.lighting = 50;
+  if (STARS >= 3) { lim.lighting = 30; lim.sound = 30; lim.effects = 30; }
+  if (STARS >= 4) { lim.lighting = 15; lim.sound = 15; }
+  if (STARS >= 5) { lim.lighting = 0; lim.sound = 0; lim.effects = 0; }
+  return lim;
+}
+const sliderOf = { lighting: lightingEl, sound: soundEl, effects: effectsEl };
 
-effectsEl.addEventListener("input", () => {
-  settings.effects = Number(effectsEl.value);
-  sfx.setVolume(settings.effects / 100);
+// 넘을 수 없는 구간을 빨간 줄무늬로 (style.css의 input.is-limited)
+function paintLimit(el, limit) {
+  el.style.setProperty("--limit", `${limit}%`);
+  el.classList.toggle("is-limited", limit < 100);
+  el.disabled = limit <= 0;
+}
+
+function setSetting(key, value) {
+  settings[key] = value;
+  sliderOf[key].value = value;
+  if (key === "lighting") applyLighting();
+  if (key === "sound") applySound();
+  if (key === "effects") sfx.setVolume(value / 100);
   saveSettings();
+}
+
+let bgLockedVideo = false;
+function applyBackgroundLimits() {
+  const lim = bgLimits();
+  for (const key of Object.keys(sliderOf)) {
+    paintLimit(sliderOf[key], lim[key]);
+    if (settings[key] > lim[key]) setSetting(key, lim[key]); // 지금 값이 상한보다 높으면 강제로 맞춤
+  }
+  // ★5: URL 칸 잠금 + 영상 정지
+  const locked = STARS >= 5;
+  urlInput.readOnly = locked;
+  $("url-form").classList.toggle("is-locked", locked);
+  if (locked && activeBackend && !bgLockedVideo) {
+    clearBackground();
+    showUrlMessage("");
+  }
+  bgLockedVideo = locked;
+}
+
+// 슬라이더를 상한보다 높게 끌면 상한에서 멈춤
+function bindSlider(key, onChange) {
+  sliderOf[key].addEventListener("input", () => {
+    const lim = bgLimits()[key];
+    let v = Number(sliderOf[key].value);
+    if (v > lim) {
+      v = lim;
+      sliderOf[key].value = lim;
+    }
+    onChange(v);
+  });
+}
+bindSlider("lighting", (v) => setSetting("lighting", v));
+bindSlider("sound", (v) => {
+  soundUnlocked = true; // 슬라이더를 만졌다면 소리를 원한다는 뜻
+  setSetting("sound", v);
+});
+bindSlider("effects", (v) => setSetting("effects", v));
+
+// ★5에서 URL 칸을 누르면: 빨간 Cross Bar 효과(위 절반은 왼쪽에서, 아래 절반은 오른쪽에서) + 변화 없음
+// 참고: alphardex, "Button Collection" (CodePen VwwVLdM) 의 Cross Bar
+function rejectUrl() {
+  replay($("url-form"), "is-crossbar");
+  sfx.error();
+  showUrlMessage("");
+}
+urlInput.addEventListener("pointerdown", (e) => {
+  if (STARS < 5) return;
+  e.preventDefault();
+  rejectUrl();
+});
+urlInput.addEventListener("focus", () => {
+  if (STARS < 5) return;
+  urlInput.blur();
 });
 effectsEl.addEventListener("change", () => sfx.click()); // 놓았을 때 크기 미리 듣기
 
