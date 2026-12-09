@@ -639,18 +639,21 @@ function rejectSave(reason) {
 // 작성 칸 크기: 제목·내용 칸 모두 폭은 고정, 글이 길어지면 아래로 자라남
 // (편집 칸은 저절로 자라므로, 내용 칸이 화면 아래를 넘지 않게 최대 높이만 정함)
 // =========================================================
-// 안내 문구가 몇 줄로 접히든 잘리지 않게, 비어 있을 때의 최소 높이를 문구에 맞춘다
+// 본문 안내 문구는 줄마다 접지 않고 한 줄 그대로. 칸보다 길면 문구 전체 글자 크기를 줄임
+// (--ph-size는 안내 문구(::before)에만 쓰여서, 글을 쓰기 시작하면 원래 크기로 돌아감)
+const phCanvas = document.createElement("canvas").getContext("2d");
 function fitPlaceholder() {
   if (!textEl.clientWidth) return; // 탭이 숨겨져 있으면 다음 기회에
-  const probe = document.createElement("div");
-  probe.className = textEl.className;
-  probe.style.cssText = `position:absolute;visibility:hidden;left:-9999px;top:0;min-height:0;max-height:none;height:auto;width:${textEl.clientWidth}px;box-sizing:border-box`;
-  probe.textContent = textEl.dataset.placeholder || "";
-  textEl.parentNode.appendChild(probe);
-  const h = probe.offsetHeight;
-  probe.remove();
-  textEl.style.minHeight = h ? `${h}px` : "";
+  const cs = getComputedStyle(textEl);
+  const ps = getComputedStyle(textEl, "::before");
+  const avail = textEl.clientWidth - (parseFloat(ps.left) || 0) - (parseFloat(ps.right) || 0);
+  phCanvas.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+  const lines = (textEl.dataset.placeholder || "").split("\n");
+  const widest = Math.max(1, ...lines.map((l) => phCanvas.measureText(l).width));
+  const scale = Math.min(1, (avail * 0.98) / widest);
+  textEl.style.setProperty("--ph-size", `${scale.toFixed(3)}em`);
 }
+if (document.fonts) document.fonts.ready.then(() => fitPlaceholder());
 function autosize() {
   fitPlaceholder();
   const top = textEl.getBoundingClientRect().top;
@@ -1147,7 +1150,7 @@ const quoteOverlay = (() => {
         setTimeout(() => {
           el.hidden = true;
           showing = false;
-          quoteDock.next(lastShown); // ★1: 아래 상시 명언도 다른 명언으로 바뀜
+          quoteDock.next(lastShown); // ★1: 방금 가운데에 뜬 명언이 그대로 아래로 옮겨감
           resolve();
         }, FADE_MS);
       }
@@ -1169,10 +1172,11 @@ const quoteOverlay = (() => {
     },
     isShowing: () => showing,
     pick: nextQuote,
+    last: () => lastShown,
   };
 })();
 
-// ★1부터: 화면 중앙 하단에 명언이 항상 떠 있음. 가운데 명언이 나올 때마다 다른 명언으로 교체
+// ★1부터: 화면 중앙 하단에 명언이 항상 떠 있음. 가운데 명언이 나올 때마다 그 명언이 그대로 옮겨옴
 const quoteDock = (() => {
   const el = $("quote-dock");
   const textOut = $("dock-text");
@@ -1192,13 +1196,13 @@ const quoteDock = (() => {
   return {
     setVisible(on) {
       el.hidden = !on;
-      if (on && !current) show(quoteOverlay.pick());
+      if (on && !current) show(quoteOverlay.last() || quoteOverlay.pick());
     },
-    // 방금 가운데에 나온 명언(avoid)과 다른 것으로
-    next(avoid) {
-      if (el.hidden) return;
-      let q = quoteOverlay.pick();
-      if (q === avoid || q === current) q = quoteOverlay.pick();
+    // 방금 가운데에 나온 명언을 그대로 아래로
+    next(q) {
+      if (!q) return;
+      if (el.hidden) { current = null; return; } // 다음에 보일 때 quoteOverlay.last()로 채움
+      if (q === current) return;
       show(q);
     },
   };
@@ -1255,6 +1259,13 @@ const gauge = (() => {
     $("gauge").classList.toggle("is-max", isMax()); // 게이지: 빨간 줄무늬, 항상 선명
     box.setAttribute("aria-label", `별 ${state.stars}개${isMax() ? " (최대)" : ""}`);
   }
+  // 수치가 바뀌는 동안에는 마우스를 올린 것처럼 선명하게
+  let movingTimer = null;
+  function moving(ms) {
+    box.classList.add("is-moving");
+    clearTimeout(movingTimer);
+    movingTimer = setTimeout(() => box.classList.remove("is-moving"), ms);
+  }
   // 숫자가 차오르는 모습
   function countTo(from, to) {
     const start = performance.now();
@@ -1289,6 +1300,8 @@ const gauge = (() => {
       if (isMax()) return; // 별 5개: 100에 고정
       const from = state.points;
       const to = Math.max(0, Math.min(100, from + n));
+      if (to === from) return;
+      moving(to >= 100 ? 1100 + 800 : 950); // 가득 차면 0으로 돌아가는 것까지
       fill.style.width = `${to}%`;
       countTo(from, to);
       if (to >= 100) {
@@ -1732,6 +1745,11 @@ function applyBackgroundLimits() {
   const locked = STARS >= 5;
   urlInput.readOnly = locked;
   $("url-form").classList.toggle("is-locked", locked);
+  // 영상 건너뛰기 버튼·안내 문구도 흐려지고 작동 안 함
+  const modeRow = document.querySelector(".video-mode-row");
+  modeRow.classList.toggle("is-locked", locked);
+  $("video-mode-btn").disabled = locked;
+  $("video-mode-btn").setAttribute("aria-disabled", locked);
   if (locked && activeBackend && !bgLockedVideo) {
     clearBackground();
     showUrlMessage("");
@@ -1815,6 +1833,7 @@ const videoModeBtn = $("video-mode-btn");
 const videoModeExit = $("video-mode-exit");
 
 function setVideoMode(on) {
+  if (on && STARS >= 5) return; // ★5: 영상 기능 잠김
   if (on && !activeBackend) {
     showUrlMessage("먼저 배경 영상을 틀어주세요.", true);
     sfx.error();
