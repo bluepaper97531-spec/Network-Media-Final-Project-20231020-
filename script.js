@@ -588,9 +588,9 @@ textEl.addEventListener("input", updateBadges);
 // 저장해도 되는지: 안 되면 이유(화면 낭독기용)를, 되면 null
 function saveBlockReason() {
   const text = textEl.value;
-  if (STARS >= 2 && countChars(text) < MIN_CHARS) return `글자 수가 부족해요 (${countChars(text)}/${MIN_CHARS})`;
-  if (STARS >= 3 && (findProfanity(text).length || findProfanity(titleEl.value).length)) return "욕설이나 비속어가 있어요";
-  if (STARS >= 4 && findGrammar(text).length) return `맞춤법 오류가 ${findGrammar(text).length}개 있어요`;
+  if (STARS >= 2 && countChars(text) < MIN_CHARS) return `글자 수가 부족합니다 (${countChars(text)}/${MIN_CHARS})`;
+  if (STARS >= 3 && (findProfanity(text).length || findProfanity(titleEl.value).length)) return "욕설이나 비속어가 있습니다";
+  if (STARS >= 4 && findGrammar(text).length) return `맞춤법 오류가 ${findGrammar(text).length}개 있습니다`;
   return null;
 }
 
@@ -634,7 +634,7 @@ function rejectSave(reason) {
   // 글자 수 부족: 글자 수 칸에 URL 칸과 같은 Cross Bar
   if (reason.startsWith("글자 수")) replay($("badge-count"), "is-crossbar");
   sfx.error();
-  setStatus(`저장할 수 없어요: ${reason}`);
+  setStatus(`저장할 수 없습니다: ${reason}`);
 }
 
 // =========================================================
@@ -680,7 +680,7 @@ let editingId = null;                      // 기존 일기를 수정 중이면 
 
 function persistEntries() {
   if (!store.set(KEYS.entries, entries)) {
-    setStatus("저장 공간에 쓸 수 없어요 (시크릿 모드인지 확인해 주세요)");
+    setStatus("저장 공간에 쓸 수 없습니다 (시크릿 모드인지 확인해 주십시오)");
     return false;
   }
   return true;
@@ -718,7 +718,7 @@ function saveEntry() {
     // 빈 글은 저장하지 않고 살짝 흔들어 알려줌
     replay(composeEl, "is-shake");
     sfx.error();
-    setStatus("한 글자라도 적어야 저장할 수 있어요.");
+    setStatus("한 글자라도 적어야 저장할 수 있습니다.");
     textEl.focus();
     return;
   }
@@ -754,7 +754,7 @@ function saveEntry() {
   // 1) 화면 전체가 밝아지며 흐려졌다가 돌아옴 (약 1초)
   sfx.save();
   replay($("save-flash"), "is-on");
-  setStatus("저장했어요.");
+  setStatus("저장했습니다.");
   resetEditor();
   renderEntries();
 
@@ -794,7 +794,7 @@ function restoreDraft() {
   if (STARS < 5) titleEl.value = draft.title; // ★5면 제목 칸은 잠겨 있음
   textEl.value = draft.content;
   if (draft.editingId && entries.some((e) => e.id === draft.editingId)) editingId = draft.editingId;
-  setStatus("작성 중이던 글을 불러왔어요");
+  setStatus("작성 중이던 글을 불러왔습니다");
 }
 
 // 글자를 칠 때마다 작은 타자 소리 (한글 조합 중에도 반응)
@@ -952,7 +952,7 @@ function createEntryCard(entry, index) {
   card.dataset.id = entry.id;
   card.style.animationDelay = `${Math.min(index, 6) * 0.12}s`; // 위 카드부터 차례로 내려옴
   card.tabIndex = 0;
-  card.title = "클릭하면 작성 칸에서 다시 열어요";
+  card.title = "클릭하면 작성 칸에서 다시 엽니다";
 
   const meta = document.createElement("p");
   meta.className = "card__meta";
@@ -1011,7 +1011,7 @@ function renderEntries({ animate = false } = {}) {
   if (entries.length === 0) {
     const empty = document.createElement("article");
     empty.className = "card card--empty";
-    empty.textContent = "아직 저장된 일기가 없어요.\n첫 페이지를 채워보세요.";
+    empty.textContent = "아직 저장된 일기가 없습니다.\n첫 페이지를 채워 주십시오.";
     list.appendChild(empty);
   } else {
     entries.forEach((entry, i) => list.appendChild(createEntryCard(entry, i)));
@@ -1457,7 +1457,7 @@ const lightingEl = $("lighting");
 const soundEl = $("sound");
 const effectsEl = $("effects");
 
-const URL_HINT = "YouTube 또는 mp4 링크를 붙여넣고 Enter를 누르세요.";
+const URL_HINT = "YouTube 또는 mp4 링크를 붙여넣고 Enter를 눌러 주십시오.";
 const SETTINGS_DEFAULTS = { url: "", lighting: 80, sound: 50, effects: 50 };
 const SETTINGS_VERSION = 2; // 기본값을 80/50/50으로 바꾸면서 모두 한 번 초기화 (2026-12-09)
 let settings = Object.assign({}, SETTINGS_DEFAULTS, store.get(KEYS.settings, {}));
@@ -1519,11 +1519,11 @@ const html5Backend = {
 videoEl.addEventListener("play", updatePlayButton);
 videoEl.addEventListener("pause", updatePlayButton);
 videoEl.addEventListener("loadeddata", () => {
-  if (activeBackend === html5Backend) showUrlMessage("배경 영상을 바꿨어요.");
+  if (activeBackend === html5Backend) showUrlMessage("배경 영상을 바꿨습니다.");
 });
 videoEl.addEventListener("error", () => {
   if (activeBackend !== html5Backend || !videoEl.getAttribute("src")) return;
-  showUrlMessage("영상을 불러오지 못했어요. mp4/webm 직접 링크인지 확인해 주세요.", true);
+  showUrlMessage("영상을 불러오지 못했습니다. mp4/webm 직접 링크인지 확인해 주십시오.", true);
   clearBackground();
 });
 
@@ -1541,7 +1541,7 @@ function loadYouTubeApi() {
     s.src = "https://www.youtube.com/iframe_api";
     s.onerror = () => {
       ytApiPromise = null; // 다음에 다시 시도할 수 있게
-      reject(new Error("YouTube API를 불러오지 못했어요."));
+      reject(new Error("YouTube API를 불러오지 못했습니다."));
     };
     document.head.appendChild(s);
   });
@@ -1583,17 +1583,17 @@ const youtubeBackend = {
               ytPlayer.playVideo();
             }
             if (e.data === YT.PlayerState.PLAYING && activeBackend === youtubeBackend) {
-              showUrlMessage("배경 영상을 바꿨어요.");
+              showUrlMessage("배경 영상을 바꿨습니다.");
             }
             updatePlayButton();
           },
           onError: (e) => {
             const reasons = {
-              2: "주소의 영상 ID가 올바르지 않아요.",
-              100: "영상을 찾을 수 없어요 (삭제되었거나 비공개).",
-              101: "영상 주인이 다른 사이트에서의 재생을 막아두었어요.",
-              150: "영상 주인이 다른 사이트에서의 재생을 막아두었어요.",
-              153: "로컬 파일로 열면 YouTube가 재생되지 않아요. 로컬 서버나 배포 주소에서 열어주세요.",
+              2: "주소의 영상 ID가 올바르지 않습니다.",
+              100: "영상을 찾을 수 없습니다 (삭제되었거나 비공개).",
+              101: "영상 주인이 다른 사이트에서의 재생을 막아 두었습니다.",
+              150: "영상 주인이 다른 사이트에서의 재생을 막아 두었습니다.",
+              153: "로컬 파일로 열면 YouTube가 재생되지 않습니다. 로컬 서버나 배포 주소에서 열어 주십시오.",
             };
             showUrlMessage(reasons[e.data] || `YouTube 재생 오류 (${e.data})`, true);
             clearBackground();
@@ -1638,18 +1638,18 @@ async function setBackground(url, { save = true } = {}) {
   let parsed;
   try { parsed = new URL(url); } catch { parsed = null; }
   if (!parsed || !/^https?:$/.test(parsed.protocol)) {
-    showUrlMessage("http:// 또는 https://로 시작하는 주소를 넣어주세요.", true);
+    showUrlMessage("http:// 또는 https://로 시작하는 주소를 넣어 주십시오.", true);
     return;
   }
   // https 페이지에서는 http 영상이 차단됨 (mixed content)
   if (location.protocol === "https:" && parsed.protocol === "http:") {
-    showUrlMessage("https:// 주소만 쓸 수 있어요. (http 영상은 브라우저가 막아요)", true);
+    showUrlMessage("https:// 주소만 쓸 수 있습니다. (http 영상은 브라우저가 막습니다)", true);
     return;
   }
 
   const isYouTube = !!getYouTubeId(url);
   if (isYouTube && location.protocol === "file:") {
-    showUrlMessage("파일을 더블클릭해서 열면 YouTube가 재생되지 않을 수 있어요. 로컬 서버나 배포 주소에서 열어주세요.", true);
+    showUrlMessage("파일을 더블클릭해서 열면 YouTube가 재생되지 않을 수 있습니다. 로컬 서버나 배포 주소에서 열어 주십시오.", true);
     // 그래도 시도는 해 봄
   } else {
     showUrlMessage("영상을 불러오는 중…");
@@ -1662,7 +1662,7 @@ async function setBackground(url, { save = true } = {}) {
   try {
     await next.load(url);
   } catch (err) {
-    showUrlMessage(err.message + " 인터넷 연결을 확인해 주세요.", true);
+    showUrlMessage(err.message + " 인터넷 연결을 확인해 주십시오.", true);
     clearBackground();
     return;
   }
@@ -1694,7 +1694,7 @@ function updatePlayButton() {
 playBtn.addEventListener("click", () => {
   sfx.click();
   if (!activeBackend) {
-    showUrlMessage("먼저 배경으로 쓸 영상 주소를 넣어주세요.", true);
+    showUrlMessage("먼저 배경으로 쓸 영상 주소를 넣어 주십시오.", true);
     urlInput.focus();
     return;
   }
@@ -1796,9 +1796,14 @@ function applyBackgroundLimits() {
   modeRow.classList.toggle("is-locked", locked);
   $("video-mode-btn").disabled = locked;
   $("video-mode-btn").setAttribute("aria-disabled", locked);
-  if (locked && activeBackend && !bgLockedVideo) {
-    clearBackground();
+  if (locked && activeBackend && !bgLockedVideo) clearBackground();
+  if (locked) {
+    // ★5: URL 칸은 비우고 아래 안내도 없앰 (저장된 주소는 남겨 둠)
+    urlInput.value = "";
     showUrlMessage("");
+  } else if (bgLockedVideo) {
+    // 별이 줄어 잠김이 풀리면: 지난 주소와 안내를 되돌림
+    showUrlIntro();
   }
   bgLockedVideo = locked;
 }
@@ -1861,10 +1866,16 @@ function restoreBackground() {
   ytFrame().classList.add("is-hidden");
   // 처음 들어왔을 때는 아무 영상도 재생하지 않음.
   // 지난번 주소는 입력칸에만 채워 두어 Enter 한 번이면 다시 틀 수 있게 함.
+  if (STARS >= 5) return; // ★5: URL 칸 잠김 — 지난 주소·안내를 보여 주지 않음
+  showUrlIntro();
+}
+// 지난번 주소가 있으면 칸에 채워 두고 안내, 없으면 기본 안내
+function showUrlIntro() {
   if (settings.url) {
     urlInput.value = settings.url;
-    showUrlMessage("지난번 배경 주소예요. Enter를 누르면 다시 재생해요.");
+    showUrlMessage("지난번 배경 주소입니다. Enter를 누르면 다시 재생합니다.");
   } else {
+    urlInput.value = "";
     showUrlMessage(URL_HINT);
   }
 }
@@ -1881,7 +1892,7 @@ const videoModeExit = $("video-mode-exit");
 function setVideoMode(on) {
   if (on && STARS >= 5) return; // ★5: 영상 기능 잠김
   if (on && !activeBackend) {
-    showUrlMessage("먼저 배경 영상을 틀어주세요.", true);
+    showUrlMessage("먼저 배경 영상을 틀어 주십시오.", true);
     sfx.error();
     return;
   }

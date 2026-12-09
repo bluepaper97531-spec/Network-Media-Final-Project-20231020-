@@ -11,7 +11,7 @@
        열 때 version.txt(캐시 안 함)를 확인해 옛 페이지면 한 번 새로고침 -->
   <script>
     (function () {
-      var PAGE_VERSION = "20261209-6";
+      var PAGE_VERSION = "20261209-7";
       fetch("version.txt?t=" + Date.now(), { cache: "no-store" })
         .then(function (r) { return r.ok ? r.text() : ""; })
         .then(function (latest) {
@@ -25,7 +25,7 @@
         .catch(function () {});
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=20261209-6" />
+  <link rel="stylesheet" href="style.css?v=20261209-7" />
 </head>
 <body>
 
@@ -116,12 +116,12 @@
 
         <div class="controls">
           <form class="url-form" id="url-form">
-            <input type="url" id="url-input" placeholder="배경으로 띄울 영상의 URL을 입력하세요" />
+            <input type="url" id="url-input" placeholder="배경으로 띄울 영상의 URL을 입력해 주십시오" />
           </form>
           <p class="url-message" id="url-message" role="status"></p>
           <div class="video-mode-row">
             <button type="button" class="btn btn--ghost" id="video-mode-btn" title="UI를 숨기고 유튜브 화면을 직접 누를 수 있게 합니다">영상 건너뛰기</button>
-            <span class="video-mode-hint">광고가 나오면 눌러서 '건너뛰기'를 직접 누르세요.</span>
+            <span class="video-mode-hint">광고가 나오면 눌러서 '건너뛰기'를 직접 눌러 주십시오.</span>
           </div>
           <div class="sliders">
             <label class="slider">
@@ -144,7 +144,7 @@
   </main>
 
   <!-- ===== 영상 조작 모드에서만 보이는 복귀 버튼 ===== -->
-  <button type="button" class="btn video-exit" id="video-mode-exit" hidden title="Esc 키로도 돌아갈 수 있어요">돌아가기</button>
+  <button type="button" class="btn video-exit" id="video-mode-exit" hidden title="Esc 키로도 돌아갈 수 있습니다">돌아가기</button>
 
   <!-- ===== 일기 목록 (일기 목록 버튼을 눌렀을 때만) — 바탕을 누르면 닫힘 ===== -->
   <div class="posts" id="posts" hidden>
@@ -171,7 +171,7 @@
     <span id="clock-time">PM 14:23</span>
   </footer>
 
-  <script src="assets/badwords-ko.js?v=20261209-6"></script>
-  <script src="script.js?v=20261209-6"></script>
+  <script src="assets/badwords-ko.js?v=20261209-7"></script>
+  <script src="script.js?v=20261209-7"></script>
 </body>
 </html>
