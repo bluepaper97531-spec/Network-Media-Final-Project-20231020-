@@ -1,7 +1,7 @@
 // =========================================================
 // 디지털 일기장 — 동작 스크립트
 // Writing: 왼쪽 위 작성 칸(제목·내용), +(새로 쓰기), Posts(일기 목록), Save,
-//          명언(화면이 어두워지며 가운데에), 게이지·별
+//          명언(화면이 어두워지며 가운데에), 게이지·별(최대 5개), 별 개수에 따른 글쓰기 제한
 // Background: 배경 영상(YouTube/mp4) 재생·정지·탐색·밝기·음량·효과음, 영상 조작 모드
 // 저장: 브라우저 localStorage (일기, 작성 중인 글, 배경 설정, 게이지·별)
 // =========================================================
@@ -249,28 +249,338 @@ function replay(el, className) {
 }
 
 // =========================================================
-// 작성 칸 크기: 제목·내용 칸 모두 폭은 고정, 글이 길어지면 아래로 자라남
+// 작성 칸: 글자를 꾸밀 수 있는 편집 칸 (contenteditable)
+// textarea는 단어마다 색·굵기를 바꿀 수 없어서, 별 3개(욕설: 빨강·굵게)와
+// 별 4개(문법 오류: 회색·기울임)를 보여주려고 편집 칸으로 바꿈.
+// 다른 코드는 예전처럼 titleEl.value / textEl.value 로 글을 읽고 씀.
 // =========================================================
-function autosizeTitle() {
-  titleEl.style.height = "auto";
-  titleEl.style.height = `${titleEl.scrollHeight}px`;
-  autosizeText(); // 제목이 길어지면 내용 칸 위치도 내려가므로 다시 맞춤
+let STARS = 0; // 지금 별 개수 (gauge가 갱신). 제한 규칙이 참고함
+
+function makeEditor(el, { singleLine = false, maxLength = Infinity, decorate = () => [] } = {}) {
+  // 일반 글자만 붙여 넣기·입력되게 (지원하지 않는 브라우저는 true로)
+  el.contentEditable = "plaintext-only";
+  if (el.contentEditable !== "plaintext-only") el.contentEditable = "true";
+
+  let composing = false;   // 한글을 조합하는 중에는 다시 그리지 않음 (입력이 끊기지 않게)
+  let lastHTML = null;
+
+  // 편집 칸 안의 글: 글자 노드는 그대로, <br>은 줄바꿈.
+  // 여러 줄 칸은 맨 끝에 '커서 자리용 줄바꿈' 하나를 항상 붙여 그리므로, 읽을 때 하나를 뺌
+  function readText() {
+    let out = "";
+    const walk = (node) => {
+      for (const child of node.childNodes) {
+        if (child.nodeType === Node.TEXT_NODE) out += child.data;
+        else if (child.nodeName === "BR") out += "\n";
+        else if (child.nodeName === "DIV" || child.nodeName === "P") {
+          if (out && !out.endsWith("\n")) out += "\n";
+          walk(child);
+        } else walk(child);
+      }
+    };
+    walk(el);
+    out = out.replace(/\u00a0/g, " ");
+    if (!singleLine && out.endsWith("\n")) out = out.slice(0, -1);
+    return out;
+  }
+
+  // 커서 위치를 '글자 몇 번째'로 저장했다가 다시 그린 뒤 되돌림
+  function caretOffset() {
+    const sel = window.getSelection();
+    if (!sel.rangeCount || !el.contains(sel.focusNode)) return null;
+    const r = document.createRange();
+    r.selectNodeContents(el);
+    r.setEnd(sel.focusNode, sel.focusOffset);
+    const frag = r.cloneContents();
+    const tmp = document.createElement("div");
+    tmp.appendChild(frag);
+    let n = 0;
+    tmp.querySelectorAll("br").forEach((br) => br.replaceWith("\n"));
+    n = tmp.textContent.length;
+    return n;
+  }
+  function setCaret(offset) {
+    if (offset === null) return;
+    let left = offset;
+    const sel = window.getSelection();
+    const range = document.createRange();
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      if (left <= node.data.length) {
+        range.setStart(node, left);
+        range.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(range);
+        return;
+      }
+      left -= node.data.length;
+    }
+    range.selectNodeContents(el);
+    range.collapse(false);
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+
+  const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  function toHTML(text) {
+    const marks = decorate(text); // [{ start, end, cls }] 겹치지 않게 정렬된 구간
+    let html = "";
+    let pos = 0;
+    for (const m of marks) {
+      if (m.start < pos) continue;
+      html += esc(text.slice(pos, m.start));
+      html += `<span class="${m.cls}">${esc(text.slice(m.start, m.end))}</span>`;
+      pos = m.end;
+    }
+    html += esc(text.slice(pos));
+    // 여러 줄 칸: 커서 자리용 줄바꿈 (마지막 빈 줄도 보이게, 브라우저가 따로 줄을 덧붙이지 않게)
+    if (text !== "" && !singleLine) html += "\n";
+    return html;
+  }
+
+  function render(textArg) {
+    if (composing) return;
+    let text = textArg !== undefined ? textArg : readText();
+    if (singleLine) text = text.replace(/\n/g, " ");
+    if ([...text].length > maxLength) text = [...text].slice(0, maxLength).join("");
+    const html = toHTML(text);
+    if (html === lastHTML && textArg === undefined) return;
+    const focused = document.activeElement === el;
+    const caret = focused ? caretOffset() : null;
+    el.innerHTML = html;
+    lastHTML = html;
+    if (focused) setCaret(caret);
+  }
+
+  el.addEventListener("compositionstart", () => (composing = true));
+  el.addEventListener("compositionend", () => {
+    composing = false;
+    render();
+    el.dispatchEvent(new Event("input")); // 글자 수·저장 등 다른 처리도 갱신
+  });
+  el.addEventListener("input", (e) => {
+    if (e.isComposing || composing) return;
+    render();
+  });
+  // 붙여 넣기는 꾸밈 없는 글자만
+  el.addEventListener("paste", (e) => {
+    e.preventDefault();
+    const t = (e.clipboardData || window.clipboardData).getData("text/plain");
+    document.execCommand("insertText", false, singleLine ? t.replace(/\s*\n\s*/g, " ") : t);
+  });
+  // 줄바꿈은 <div>가 아니라 글자 \n으로 (plaintext-only가 안 되는 브라우저 대비)
+  el.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !singleLine && !e.isComposing && el.contentEditable === "true") {
+      e.preventDefault();
+      document.execCommand("insertText", false, "\n");
+    }
+  });
+
+  Object.defineProperty(el, "value", {
+    get: () => readText(),
+    set: (v) => render(String(v ?? "")),
+  });
+  return { render };
 }
-function autosizeText() {
-  textEl.style.height = "auto";
-  // 화면 아래(날짜 바 위 여백)까지 자라고, 그 뒤로는 칸 안에서 스크롤
-  const top = textEl.getBoundingClientRect().top;
-  const maxH = Math.max(120, window.innerHeight - top - 80);
-  const h = Math.min(textEl.scrollHeight + 2, maxH);
-  textEl.style.height = `${h}px`;
-  textEl.style.overflowY = textEl.scrollHeight + 2 > maxH ? "auto" : "hidden";
+
+// =========================================================
+// 별에 따른 글쓰기 제한
+//  ★1 화면 중앙 하단에 명언이 항상 떠 있음
+//  ★2 본문이 최소 글자 수(공백 제외 500자)를 넘어야 저장
+//  ★3 제목·본문에 욕설·비속어가 있으면 저장 거부 (해당 글자: 빨강·굵게)
+//  ★4 본문에 문법(맞춤법) 오류가 0개여야 저장 (해당 글자: 회색·기울임)
+//  ★5 제목 작성 불가(빨간 칸), 저장하면 제목은 오늘 날짜
+//  (별이 늘수록 제한이 쌓임)
+// =========================================================
+const MIN_CHARS = 500;
+
+// ---------- 욕설·비속어 (★3) ----------
+// 목록: npm "badwords-ko" (MIT, © Michael Price) — 일반 글에서 오감지되는 몇 단어는 뺌
+const PROFANITY_EXCLUDE = new Set(["앰", "덬", "🚬"]);
+const PROFANITY = BADWORDS_KO.filter((w) => !PROFANITY_EXCLUDE.has(w))
+  .sort((a, b) => b.length - a.length); // 긴 단어부터
+// 욕설이 들어 있지만 정상적인 낱말
+const PROFANITY_ALLOW = ["시발점", "시발역", "시발택시", "시발자동차", "병신년"];
+
+// 숫자·영문·기호로 끼워 넣은 변형(시1발, 시.발)도 잡도록 한글·자모·이모지만 남기고 비교
+function findProfanity(text) {
+  const keep = [];   // 남긴 글자의 원래 위치
+  let norm = "";
+  const chars = [...text];
+  let idx = 0;
+  for (const ch of chars) {
+    const len = ch.length;
+    if (/[가-힣ㄱ-ㅎㅏ-ㅣ☀-⟿\u{1F300}-\u{1FAFF}凸\s]/u.test(ch)) {
+      norm += ch;
+      for (let k = 0; k < len; k++) keep.push(idx + k);
+    }
+    idx += len;
+  }
+  // 허용 낱말이 차지하는 자리
+  const allowed = new Array(norm.length).fill(false);
+  for (const a of PROFANITY_ALLOW) {
+    let i = norm.indexOf(a);
+    while (i !== -1) {
+      for (let k = i; k < i + a.length; k++) allowed[k] = true;
+      i = norm.indexOf(a, i + 1);
+    }
+  }
+  const hit = new Array(norm.length).fill(false);
+  for (const w of PROFANITY) {
+    let i = norm.indexOf(w);
+    while (i !== -1) {
+      const end = i + w.length;
+      let ok = false;
+      for (let k = i; k < end; k++) if (!allowed[k]) ok = true;
+      if (ok && !/\s/.test(norm.slice(i, end))) for (let k = i; k < end; k++) hit[k] = true;
+      i = norm.indexOf(w, i + 1);
+    }
+  }
+  // 이어진 구간으로 묶어 원래 글의 위치로
+  const marks = [];
+  for (let k = 0; k < norm.length; k++) {
+    if (!hit[k]) continue;
+    let e = k;
+    while (e + 1 < norm.length && hit[e + 1]) e++;
+    marks.push({ start: keep[k], end: keep[e] + 1, cls: "mark-bad" });
+    k = e;
+  }
+  return marks;
 }
+
+// ---------- 맞춤법 (★4) ----------
+// 자주 틀리는 맞춤법·띄어쓰기 규칙. 완벽한 검사기는 아님 (공개 API가 없어 직접 규칙으로)
+const hasRieul = (ch) => {
+  const c = ch.charCodeAt(0) - 0xac00;
+  return c >= 0 && c < 11172 && c % 28 === 8; // 받침이 ㄹ인 글자
+};
+const B = "(?=[\\s.,!?~…\"')]|$)"; // 낱말이 끝나는 자리
+const GRAMMAR_RULES = [
+  [/되요/g, "돼요"], [/되서/g, "돼서"], [/됬/g, "됐"], [/(?<=^|\s)되(?=[.!?,~])/g, "돼"],
+  [/않되|않돼/g, "안 돼"], [/(?<=^|\s)안되(?=[.!?,~]|$)/gm, "안 돼"],
+  [/몇\s?일/g, "며칠"], [/웬지/g, "왠지"], [/왠만/g, "웬만"], [/왠일/g, "웬일"], [/왠(?= [가-힣])/g, "웬"],
+  [/금새/g, "금세"], [/오랫만/g, "오랜만"], [/어떻해/g, "어떡해"], [/어떻하/g, "어떡하"],
+  [/설겆이/g, "설거지"], [/희안/g, "희한"], [/어의없/g, "어이없"], [/일부로/g, "일부러"],
+  [/역활/g, "역할"], [/곰곰히/g, "곰곰이"], [/깨끗히/g, "깨끗이"], [/일일히/g, "일일이"],
+  [/틈틈히/g, "틈틈이"], [/꼼꼼이/g, "꼼꼼히"], [/솔직이/g, "솔직히"], [/내노라/g, "내로라"],
+  [/읍니다/g, "습니다"], [new RegExp("(?<=^|\\s)구지" + B, "gm"), "굳이"], [/아니예요/g, "아니에요"],
+  [/뵈요/g, "봬요"], [/짜집기/g, "짜깁기"], [/닥달/g, "닦달"], [/어줍잖/g, "어쭙잖"],
+  [/잠궜|잠궈/g, "잠갔/잠가"], [/담궜|담궈/g, "담갔/담가"], [/치뤘|치뤄/g, "치렀/치러"],
+  [/애띠/g, "앳되"], [/넓직/g, "널찍"], [/바램(?=[이을은도]|[\s.!?,]|$)/gm, "바람"],
+  [/(할|갈|볼|올|줄|잘|쓸|놀)려고/g, "하려고 등"], [/햇다|햇어|갓다|왓다/g, "했다/갔다/왔다"],
+  [/것같/g, "것 같"], [/(?<=[가-힣])  +(?=[가-힣])/g, "띄어쓰기 한 칸"],
+];
+function findGrammar(text) {
+  const marks = [];
+  for (const [re, fix] of GRAMMAR_RULES) {
+    re.lastIndex = 0;
+    let m;
+    while ((m = re.exec(text))) {
+      marks.push({ start: m.index, end: m.index + m[0].length, cls: "mark-grammar", fix });
+      if (m[0].length === 0) re.lastIndex++;
+    }
+  }
+  // ㄹ께 → ㄹ게 (할께, 갈께요…): 받침이 ㄹ인 글자 뒤의 '께'
+  for (const m of text.matchAll(/([가-힣])께(?=요|[\s.!?,~]|$)/gm)) {
+    if (hasRieul(m[1])) marks.push({ start: m.index, end: m.index + 2, cls: "mark-grammar", fix: "ㄹ게" });
+  }
+  // ㄹ수있다 → ㄹ 수 있다 (할수있다, 갈수없다…)
+  for (const m of text.matchAll(/([가-힣])수(있|없)/g)) {
+    if (hasRieul(m[1])) marks.push({ start: m.index, end: m.index + m[0].length, cls: "mark-grammar", fix: "ㄹ 수 있다" });
+  }
+  return marks;
+}
+
+// 두 꾸밈을 합침: 욕설이 겹치면 욕설 우선
+function mergeMarks(bad, grammar) {
+  const all = [...bad];
+  for (const g of grammar) {
+    if (!bad.some((b) => g.start < b.end && b.start < g.end)) all.push(g);
+  }
+  all.sort((a, b) => a.start - b.start || b.end - a.end);
+  const out = [];
+  let end = -1;
+  for (const m of all) {
+    if (m.start >= end) {
+      out.push(m);
+      end = m.end;
+    }
+  }
+  return out;
+}
+
+const countChars = (text) => text.replace(/\s/g, "").length; // 공백·줄바꿈 제외
+
+const titleEditor = makeEditor(titleEl, {
+  singleLine: true,
+  maxLength: 40,
+  decorate: (t) => (STARS >= 3 ? findProfanity(t) : []),
+});
+const textEditor = makeEditor(textEl, {
+  decorate: (t) => mergeMarks(STARS >= 3 ? findProfanity(t) : [], STARS >= 4 ? findGrammar(t) : []),
+});
+
+// 글자 수·문법 오류 표시 (본문 칸 아래 빨간 칸)
+const badgeCount = $("badge-count");
+const badgeGrammar = $("badge-grammar");
+function updateBadges() {
+  $("count-now").textContent = countChars(textEl.value);
+  $("grammar-now").textContent = STARS >= 4 ? findGrammar(textEl.value).length : 0;
+  badgeCount.hidden = STARS < 2;
+  badgeGrammar.hidden = STARS < 4;
+  $("compose-badges").hidden = STARS < 2;
+}
+textEl.addEventListener("input", updateBadges);
+
+// 저장해도 되는지: 안 되면 이유(화면 낭독기용)를, 되면 null
+function saveBlockReason() {
+  const text = textEl.value;
+  if (STARS >= 2 && countChars(text) < MIN_CHARS) return `글자 수가 부족해요 (${countChars(text)}/${MIN_CHARS})`;
+  if (STARS >= 3 && (findProfanity(text).length || findProfanity(titleEl.value).length)) return "욕설이나 비속어가 있어요";
+  if (STARS >= 4 && findGrammar(text).length) return `맞춤법 오류가 ${findGrammar(text).length}개 있어요`;
+  return null;
+}
+
+// 별 개수가 바뀌면 제한을 다시 적용
+const TITLE_PLACEHOLDER = "제목";
+const TITLE_LOCKED_PLACEHOLDER = "(오늘 날짜로 자동 배정됨. 수정 불가.)";
+function applyRestrictions() {
+  // ★5: 제목 칸 잠금
+  const locked = STARS >= 5;
+  titleEl.classList.toggle("is-locked", locked);
+  titleEl.contentEditable = locked ? "false" : "plaintext-only";
+  if (!locked && titleEl.contentEditable !== "plaintext-only") titleEl.contentEditable = "true";
+  titleEl.dataset.placeholder = locked ? TITLE_LOCKED_PLACEHOLDER : TITLE_PLACEHOLDER;
+  titleEl.setAttribute("aria-disabled", locked);
+  if (locked && !editingId) titleEl.value = "";
+  // ★1: 상시 명언
+  quoteDock.setVisible(STARS >= 1);
+  // ★3·★4: 글자 꾸밈 다시 그리기
+  titleEditor.render(titleEl.value);
+  textEditor.render(textEl.value);
+  updateBadges();
+}
+
+// 저장 거부: 본문 칸에 빨간 띠가 왼쪽에서 오른쪽으로 지나감
+// (alphardex, "Button Collection" CodePen의 Through 효과를 빨간색으로)
+function rejectSave(reason) {
+  replay($("text-wrap"), "is-through");
+  sfx.error();
+  setStatus(`저장할 수 없어요: ${reason}`);
+}
+
+// =========================================================
+// 작성 칸 크기: 제목·내용 칸 모두 폭은 고정, 글이 길어지면 아래로 자라남
+// (편집 칸은 저절로 자라므로, 내용 칸이 화면 아래를 넘지 않게 최대 높이만 정함)
+// =========================================================
 function autosize() {
-  autosizeTitle();
+  const top = textEl.getBoundingClientRect().top;
+  const badges = $("compose-badges").hidden ? 0 : $("compose-badges").offsetHeight + 16;
+  textEl.style.maxHeight = `${Math.max(120, window.innerHeight - top - 80 - badges)}px`;
 }
-titleEl.addEventListener("input", autosizeTitle);
-textEl.addEventListener("input", autosizeText);
 window.addEventListener("resize", autosize);
+titleEl.addEventListener("input", autosize);
 // 제목에서 Enter를 누르면 줄을 바꾸지 않고 내용 칸으로
 titleEl.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.isComposing) {
@@ -299,6 +609,7 @@ function resetEditor() {
   titleEl.value = "";
   textEl.value = "";
   store.remove(KEYS.draft);
+  updateBadges();
   autosize();
   idle.reset();
 }
@@ -311,6 +622,7 @@ function loadEntry(entry) {
   setStatus(`${formatDate(new Date(entry.createdAt))}의 일기를 수정 중`);
   sfx.click();
   closePosts();
+  updateBadges();
   autosize();
   idle.reset();
   textEl.focus();
@@ -328,8 +640,20 @@ function saveEntry() {
     return;
   }
 
+  // 별에 따른 제한(글자 수·욕설·맞춤법)에 걸리면 저장하지 않음
+  const blocked = saveBlockReason();
+  if (blocked) {
+    rejectSave(blocked);
+    return;
+  }
+
   const now = new Date().toISOString();
-  const title = titleEl.value.trim() || "제목 없는 하루";
+  let title = titleEl.value.trim() || "제목 없는 하루";
+  if (STARS >= 5) {
+    // ★5: 제목을 쓸 수 없음 → 새 일기는 오늘 날짜, 고치는 일기는 원래 제목
+    const old = editingId && entries.find((e) => e.id === editingId);
+    title = old ? old.title : formatDate(new Date());
+  }
   let earned = true;
 
   if (editingId) {
@@ -364,7 +688,7 @@ saveBtn.addEventListener("click", saveEntry);
 $("new-btn").addEventListener("click", () => {
   sfx.click();
   resetEditor();
-  titleEl.focus();
+  (STARS >= 5 ? textEl : titleEl).focus();
 });
 
 // Ctrl+S (Mac은 Cmd+S)로 저장
@@ -389,7 +713,7 @@ textEl.addEventListener("input", saveDraft);
 function restoreDraft() {
   const draft = store.get(KEYS.draft, null);
   if (!draft || (!draft.title && !draft.content)) return;
-  titleEl.value = draft.title;
+  if (STARS < 5) titleEl.value = draft.title; // ★5면 제목 칸은 잠겨 있음
   textEl.value = draft.content;
   if (draft.editingId && entries.some((e) => e.id === draft.editingId)) editingId = draft.editingId;
   setStatus("작성 중이던 글을 불러왔어요");
@@ -704,6 +1028,7 @@ const quoteOverlay = (() => {
   const CLICKABLE_AFTER = 750; // 글씨가 다 나타난 뒤부터 클릭으로 닫을 수 있음 (style.css 페이드인 시간)
   const FADE_MS = 1000;  // 어둠이 걷히며 글이 사라지는 시간 (style.css와 같게)
   let deck = [];
+  let lastShown = null;
   let showing = false;
   let chain = Promise.resolve();
 
@@ -724,6 +1049,7 @@ const quoteOverlay = (() => {
   function play() {
     return new Promise((resolve) => {
       const q = nextQuote();
+      lastShown = q;
       textOut.textContent = `"${q.text}"`;
       authorOut.textContent = q.author;
       el.title = `${q.author}, ${q.source}`;
@@ -743,6 +1069,7 @@ const quoteOverlay = (() => {
         setTimeout(() => {
           el.hidden = true;
           showing = false;
+          quoteDock.next(lastShown); // ★1: 아래 상시 명언도 다른 명언으로 바뀜
           resolve();
         }, FADE_MS);
       }
@@ -763,6 +1090,39 @@ const quoteOverlay = (() => {
       return chain;
     },
     isShowing: () => showing,
+    pick: nextQuote,
+  };
+})();
+
+// ★1부터: 화면 중앙 하단에 명언이 항상 떠 있음. 가운데 명언이 나올 때마다 다른 명언으로 교체
+const quoteDock = (() => {
+  const el = $("quote-dock");
+  const textOut = $("dock-text");
+  const authorOut = $("dock-author");
+  let current = null;
+
+  function show(q) {
+    current = q;
+    el.classList.add("is-changing");          // 잠깐 흐려졌다가
+    setTimeout(() => {
+      textOut.textContent = `"${q.text}"`;
+      authorOut.textContent = q.author;
+      el.title = `${q.author}, ${q.source}`;
+      el.classList.remove("is-changing");     // 새 명언으로 다시 선명하게
+    }, current && textOut.textContent ? 400 : 0);
+  }
+  return {
+    setVisible(on) {
+      el.hidden = !on;
+      if (on && !current) show(quoteOverlay.pick());
+    },
+    // 방금 가운데에 나온 명언(avoid)과 다른 것으로
+    next(avoid) {
+      if (el.hidden) return;
+      let q = quoteOverlay.pick();
+      if (q === avoid || q === current) q = quoteOverlay.pick();
+      show(q);
+    },
   };
 })();
 
@@ -773,12 +1133,18 @@ const quoteOverlay = (() => {
 // - 1분 이상 멈추거나 / 다른 탭에 1분 이상 있다 오면: 명언 후 -3
 //   (멈춘 채로 계속 있으면 1분마다 명언 없이 -3)
 // - 100이 되면 오른쪽 위에 별이 하나 생기고 게이지는 0으로
+// - 별은 최대 5개(오른쪽부터 왼쪽으로, 한 줄). 5개가 되면 별은 회색, 게이지는 100에 고정
+// - 시연용 숨은 기능: 별 자리를 Shift+클릭 → 별 +1, Alt+클릭 → 별 -1
 // =========================================================
+const MAX_STARS = 5;
 const gauge = (() => {
   const fill = $("gauge-fill");
   const pointsOut = $("gauge-points");
   const box = $("gauge");
   const state = Object.assign({ points: 0, stars: 0 }, store.get(KEYS.progress, {}));
+  state.stars = Math.max(0, Math.min(MAX_STARS, state.stars));
+  if (state.stars >= MAX_STARS) state.points = 100;
+  const isMax = () => state.stars >= MAX_STARS;
 
   function save() {
     store.set(KEYS.progress, state);
@@ -787,6 +1153,16 @@ const gauge = (() => {
     fill.style.width = `${state.points}%`;
     pointsOut.textContent = state.points;
     renderStars();
+  }
+  // 별 개수가 바뀌었을 때: 제한 규칙 다시 적용
+  function starsChanged(newOne = false) {
+    STARS = state.stars;
+    if (isMax()) state.points = 100;
+    save();
+    renderStars(newOne);
+    fill.style.width = `${state.points}%`;
+    pointsOut.textContent = state.points;
+    applyRestrictions();
   }
   function renderStars(newOne = false) {
     const box = $("stars");
@@ -797,7 +1173,8 @@ const gauge = (() => {
       star.textContent = "★";
       box.appendChild(star);
     }
-    box.setAttribute("aria-label", `별 ${state.stars}개`);
+    box.classList.toggle("is-max", isMax()); // 5개가 되면 회색
+    box.setAttribute("aria-label", `별 ${state.stars}개${isMax() ? " (최대)" : ""}`);
   }
   // 숫자가 차오르는 모습
   function countTo(from, to) {
@@ -811,9 +1188,26 @@ const gauge = (() => {
     requestAnimationFrame(step);
   }
 
+  // 시연용 숨은 기능
+  $("stars").addEventListener("click", (e) => {
+    if (!e.shiftKey && !e.altKey) return;
+    e.preventDefault();
+    const before = state.stars;
+    state.stars = Math.max(0, Math.min(MAX_STARS, state.stars + (e.shiftKey ? 1 : -1)));
+    if (state.stars === before) return;
+    if (before >= MAX_STARS && state.stars < MAX_STARS) state.points = 0; // 5개에서 내려오면 0부터
+    sfx.click();
+    starsChanged(state.stars > before);
+  });
+
   return {
-    render,
+    render() {
+      STARS = state.stars;
+      render();
+    },
+    stars: () => state.stars,
     add(n) {
+      if (isMax()) return; // 별 5개: 100에 고정
       const from = state.points;
       const to = Math.max(0, Math.min(100, from + n));
       fill.style.width = `${to}%`;
@@ -821,11 +1215,11 @@ const gauge = (() => {
       if (to >= 100) {
         // 가득 차면 → 별 하나 추가, 게이지는 0으로
         setTimeout(() => {
-          state.stars += 1;
-          state.points = 0;
-          save();
-          renderStars(true);
+          state.stars = Math.min(MAX_STARS, state.stars + 1);
+          state.points = state.stars >= MAX_STARS ? 100 : 0;
           sfx.save();
+          starsChanged(true);
+          if (isMax()) return; // 5개째: 게이지는 100 그대로
           box.classList.add("is-resetting");
           fill.style.width = "0%";
           pointsOut.textContent = 0;
@@ -836,6 +1230,7 @@ const gauge = (() => {
       save();
     },
     blink() {
+      if (isMax()) return; // 별 5개: 게이지 멈춤
       replay(box, "is-blink"); // 5초간 깜빡임 (style.css)
     },
   };
@@ -1285,8 +1680,10 @@ document.addEventListener("keydown", (e) => {
 
 
 // ---------- 시작 ----------
+gauge.render();
+applyRestrictions();
 restoreDraft();
+updateBadges();
 autosize();
 renderEntries();
-gauge.render();
 restoreBackground();

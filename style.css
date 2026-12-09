@@ -166,17 +166,19 @@ body.is-video-mode #bg-video {
 .tab:hover { color: #fff; text-shadow: 0 0 calc(8 * var(--u)) rgba(var(--neon), 0.8); }
 .tab.is-active { background: #fff; color: var(--ink); text-shadow: none; }
 
-/* 별: 오른쪽부터 왼쪽으로, 한 줄에 3개, 넘치면 아랫줄 */
+/* 별: 오른쪽부터 왼쪽으로, 한 줄에 최대 5개 */
 .stars {
   display: flex;
   flex-direction: row-reverse;
   flex-wrap: wrap;
   justify-content: flex-start;
-  width: calc(3 * calc(30 * var(--u)));
+  width: calc(5 * calc(32 * var(--u)));
+  min-height: calc(30 * var(--u));   /* 별이 없어도 자리(시연용 Shift/Alt+클릭) */
   gap: calc(2 * var(--u)) 0;
 }
+.stars.is-max .star { color: #9a9a9a; }
 .star {
-  width: calc(30 * var(--u));
+  width: calc(32 * var(--u));
   text-align: center;
   font-size: calc(26 * var(--u));
   line-height: 1;
@@ -229,41 +231,129 @@ main { position: relative; min-height: 0; }
   top: calc(4 * var(--u));
   left: calc(100% + calc(12 * var(--u)));
 }
+/* 제목·내용 칸: 글자를 꾸밀 수 있는 편집 칸(contenteditable) */
 .compose__title,
 .compose__text {
-  border: none;
+  position: relative;
+  display: block;
+  width: 100%;
   outline: none;
-  background: var(--input-bg);
   color: #fff;
   caret-color: #fff;
-  font: inherit;
+  font-size: calc(17 * var(--u));
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   text-shadow: 0 calc(1 * var(--u)) calc(2 * var(--u)) rgba(0, 0, 0, 0.5);
 }
 .compose__title {
-  display: block;
-  width: 100%;
+  min-height: calc(36 * var(--u));
   padding: calc(7 * var(--u)) calc(12 * var(--u));
-  font-size: calc(17 * var(--u));
   line-height: 1.3;
-  resize: none;
-  overflow-y: hidden;
+  background: var(--input-bg);
+}
+/* 내용 칸: 바탕은 바깥 틀(.compose__textwrap)에, 그 사이로 거부 효과의 빨간 띠가 지나감 */
+.compose__textwrap {
+  position: relative;
+  margin-top: calc(25 * var(--u));
+  background: var(--input-bg);
+  overflow: hidden;
 }
 .compose__text {
-  display: block;
-  width: 100%;
-  margin-top: calc(25 * var(--u));
+  z-index: 1;
+  min-height: calc(2 * 1.4em + calc(10 * var(--u)));
   padding: calc(5 * var(--u)) calc(13 * var(--u));
-  font-size: calc(17 * var(--u));
   line-height: 1.4;
-  resize: none;
-  overflow-y: hidden;
+  overflow-y: auto;
 }
-.compose__title::placeholder,
-.compose__text::placeholder { color: #fff; opacity: 1; }
-.compose__title:focus::placeholder,
-.compose__text:focus::placeholder { opacity: 0.6; }
+/* 안내 문구 (비어 있을 때만) */
+.compose__title:empty::before,
+.compose__text:empty::before {
+  content: attr(data-placeholder);
+  position: absolute;
+  left: calc(12 * var(--u)); right: calc(12 * var(--u));
+  color: #fff;
+  pointer-events: none;
+}
+.compose__text:empty::before { left: calc(13 * var(--u)); }
+.compose__title:focus:empty::before,
+.compose__text:focus:empty::before { opacity: 0.6; }
 .compose__text::-webkit-scrollbar { width: calc(6 * var(--u)); }
 .compose__text::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.35); border-radius: calc(3 * var(--u)); }
+
+/* ★5: 제목 칸 잠김 — 붉은 칸 + 굵은 안내 */
+.compose__title.is-locked {
+  background: rgba(200, 40, 40, 0.42);
+  cursor: not-allowed;
+}
+.compose__title.is-locked:empty::before { font-weight: 700; opacity: 1; }
+
+/* ★3 욕설·비속어: 빨강·굵게 / ★4 맞춤법 오류: 회색·기울임 */
+.mark-bad { color: #ff3b3b; font-weight: 700; }
+.mark-grammar { color: #a3a3a3; font-style: italic; }
+
+/* ★2 글자 수, ★4 문법 오류 개수 */
+.compose__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(8 * var(--u)) calc(22 * var(--u));
+  margin-top: calc(14 * var(--u));
+}
+.compose__badges[hidden], .badge[hidden] { display: none; }
+.badge {
+  padding: calc(2 * var(--u)) calc(14 * var(--u));
+  background: rgba(170, 30, 30, 0.6);
+  font-size: calc(17 * var(--u));
+  color: #fff;
+}
+.badge b { font-weight: 700; margin-left: calc(4 * var(--u)); }
+
+/* 저장 거부: 빨간 띠가 왼쪽에서 들어와 오른쪽으로 빠져나감
+   참고: alphardex, "Button Collection" (CodePen VwwVLdM) 의 Through */
+.compose__textwrap::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: rgba(225, 40, 40, 0.85);
+  transform: scaleX(0);
+  transform-origin: left;
+  pointer-events: none;
+}
+.compose__textwrap.is-through::before { animation: through 1.2s linear; }
+@keyframes through {
+  0%    { transform: scaleX(0); transform-origin: left;  animation-timing-function: cubic-bezier(0.77, 0, 0.175, 1); }
+  50%   { transform: scaleX(1); transform-origin: left; }
+  50.1% { transform: scaleX(1); transform-origin: right; animation-timing-function: cubic-bezier(0.77, 0, 0.175, 1); }
+  100%  { transform: scaleX(0); transform-origin: right; }
+}
+
+/* ★1부터: 화면 중앙 하단의 상시 명언 */
+.quote-dock {
+  position: absolute;
+  left: 50%;
+  bottom: calc(15 * var(--u));
+  transform: translateX(-50%);
+  width: min(calc(498 * var(--u)), calc(100vw - 32px));
+  padding: calc(12 * var(--u)) calc(20 * var(--u)) calc(16 * var(--u));
+  border-radius: calc(18 * var(--u));
+  background: rgba(0, 0, 0, 0.3);
+  transition: opacity 0.4s ease;
+}
+.quote-dock[hidden] { display: none; }
+.quote-dock.is-changing { opacity: 0; }
+.quote-dock__author {
+  text-align: right;
+  font-size: calc(17 * var(--u));
+  color: var(--accent-yellow);
+}
+.quote-dock__text {
+  margin-top: calc(12 * var(--u));
+  font-family: "NanumSquareAc", "NanumSquare", sans-serif;
+  font-weight: 800;
+  font-size: calc(17 * var(--u));
+  line-height: 1.35;
+  word-break: keep-all;
+}
 
 /* 빈 글을 저장하려 할 때 살짝 흔들림 */
 .compose.is-shake { animation: shake 0.35s; }
@@ -295,7 +385,7 @@ main { position: relative; min-height: 0; }
 
 .writing-actions {
   position: absolute;
-  right: calc(12 * var(--u)); bottom: calc(26 * var(--u));
+  right: calc(12 * var(--u)); bottom: calc(17 * var(--u));
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -689,10 +779,12 @@ input[type="range"]::-moz-range-thumb {
   z-index: 10;
   display: flex;
   justify-content: center;
-  gap: calc(48.6 * var(--u));
-  padding: calc(5.4 * var(--u)) 0 calc(4.1 * var(--u));
+  /* 높이·글씨 모두 이전의 60% */
+  gap: calc(29 * var(--u));
+  padding: calc(3.2 * var(--u)) 0 calc(2.5 * var(--u));
   background: rgba(0, 0, 0, 0.3);
-  font-size: calc(27 * var(--u));
+  font-size: calc(16.2 * var(--u));
+  line-height: 1.15;
   color: #e6e6e6;
   text-shadow: var(--text-shadow);
   font-variant-numeric: tabular-nums;
@@ -726,4 +818,5 @@ input[type="range"]::-moz-range-thumb {
   .statusbar { font-size: 15px; }
   #background { padding: 90px 16px 16px; }
   .video-mode-row { flex-direction: column; gap: 6px; }
+  .quote-dock { bottom: 230px; width: calc(100vw - 32px); }
 }
