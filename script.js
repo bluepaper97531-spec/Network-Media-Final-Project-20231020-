@@ -766,11 +766,6 @@ function saveEntry() {
 const SAVE_FLASH_MS = 1050; // style.css의 .save-flash 애니메이션 길이와 같게
 
 saveBtn.addEventListener("click", saveEntry);
-$("new-btn").addEventListener("click", () => {
-  sfx.click();
-  resetEditor();
-  (STARS >= 5 ? textEl : titleEl).focus();
-});
 
 // Ctrl+S (Mac은 Cmd+S)로 저장
 document.addEventListener("keydown", (e) => {

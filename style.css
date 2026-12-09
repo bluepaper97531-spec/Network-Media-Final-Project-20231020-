@@ -368,7 +368,7 @@ main { position: relative; min-height: 0; }
   75% { transform: translateX(calc(5 * var(--u))); }
 }
 
-/* +, Posts, Save: 평소엔 불투명도 50%, 마우스를 올리면 선명 (글자 효과 없음) */
+/* 체크(저장), 일기 목록: 평소엔 불투명도 50%, 마우스를 올리면 선명 (글자 효과 없음) */
 .fade-btn {
   font-family: "NanumSquare", sans-serif;
   font-weight: 700;
@@ -397,14 +397,12 @@ main { position: relative; min-height: 0; }
   align-items: flex-end;
   gap: calc(13 * var(--u));
 }
-.posts-btn,
-.save-btn {
+.posts-btn {
   padding: calc(5 * var(--u)) calc(13 * var(--u)) calc(6 * var(--u));
   border-radius: calc(6 * var(--u));
   font-size: calc(20 * var(--u));
 }
-.posts-btn { background: rgba(255, 255, 255, 0.5); color: #222; }  /* 투명도 50%의 하양 */
-.save-btn  { background: rgba(0, 0, 0, 0.5); color: #fff; }        /* 투명도 50%의 검정 */
+.posts-btn { background: rgba(0, 0, 0, 0.5); color: #fff; }  /* 투명도 50%의 검정 (예전 Save와 같은 색) */
 
 /* 게이지 */
 .gauge {
@@ -433,7 +431,7 @@ main { position: relative; min-height: 0; }
   transition: width 0.9s var(--ease);
 }
 .gauge.is-resetting .gauge__fill { transition-duration: 0.6s; }
-/* 평소엔 Posts·Save처럼 흐리게, 마우스를 올리면 선명 */
+/* 평소엔 일기 목록 버튼처럼 흐리게, 마우스를 올리면 선명 */
 .gauge { opacity: 0.5; transition: opacity 0.35s ease; }
 .gauge:hover,
 .gauge.is-moving { opacity: 1; } /* 수치가 바뀌는 동안에도 선명 */

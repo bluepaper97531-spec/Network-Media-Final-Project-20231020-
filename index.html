@@ -11,7 +11,7 @@
        열 때 version.txt(캐시 안 함)를 확인해 옛 페이지면 한 번 새로고침 -->
   <script>
     (function () {
-      var PAGE_VERSION = "20261209-4";
+      var PAGE_VERSION = "20261209-5";
       fetch("version.txt?t=" + Date.now(), { cache: "no-store" })
         .then(function (r) { return r.ok ? r.text() : ""; })
         .then(function (latest) {
@@ -25,7 +25,7 @@
         .catch(function () {});
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=20261209-4" />
+  <link rel="stylesheet" href="style.css?v=20261209-5" />
 </head>
 <body>
 
@@ -54,8 +54,8 @@
       <div class="compose">
         <div class="compose__head">
           <div class="compose__title" id="diary-title" role="textbox" aria-label="제목" data-placeholder="제목" spellcheck="false"></div>
-          <button class="fade-btn new-btn" id="new-btn" title="새로 쓰기 (지금 쓰던 내용을 비워요)" aria-label="새로 쓰기">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+          <button class="fade-btn new-btn" id="save-btn" title="저장 (Ctrl+S)" aria-label="저장">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
           </button>
         </div>
         <!-- 저장이 거부되면 이 칸에 빨간 띠가 지나감 (.is-through) -->
@@ -77,15 +77,14 @@
         <p class="quote-dock__text" id="dock-text"></p>
       </aside>
 
-      <!-- 오른쪽 아래: Posts · Save · 게이지 -->
+      <!-- 오른쪽 아래: 일기 목록 · 게이지 -->
       <div class="writing-actions">
-        <button class="fade-btn posts-btn" id="posts-btn" title="일기 목록">Posts</button>
-        <button class="fade-btn save-btn" id="save-btn" title="저장 (Ctrl+S)">Save</button>
+        <button class="fade-btn posts-btn" id="posts-btn" title="일기 목록">일기 목록</button>
         <div class="gauge" id="gauge">
           <div class="gauge__head">
             <svg class="gauge__icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.5h12M2 6.5h12M2 9.5h12M2 12.5h12" /></svg>
-            <span class="gauge__label">Amount of Diary Writing</span>
-            <span class="gauge__points"><b id="gauge-points">0</b> points</span>
+            <span class="gauge__label">일기 작성량</span>
+            <span class="gauge__points"><b id="gauge-points">0</b> 포인트</span>
           </div>
           <div class="gauge__bar"><div class="gauge__fill" id="gauge-fill"></div></div>
         </div>
@@ -110,7 +109,7 @@
 
         <div class="controls">
           <form class="url-form" id="url-form">
-            <input type="url" id="url-input" placeholder="Type the URL you want to post as background" />
+            <input type="url" id="url-input" placeholder="배경으로 띄울 영상의 URL을 입력하세요" />
           </form>
           <p class="url-message" id="url-message" role="status"></p>
           <div class="video-mode-row">
@@ -119,15 +118,15 @@
           </div>
           <div class="sliders">
             <label class="slider">
-              <span>Lighting</span>
+              <span>화면 밝기</span>
               <input type="range" id="lighting" min="0" max="100" value="70" />
             </label>
             <label class="slider">
-              <span>Sound</span>
+              <span>음량</span>
               <input type="range" id="sound" min="0" max="100" value="50" />
             </label>
             <label class="slider">
-              <span>Effects</span>
+              <span>효과음</span>
               <input type="range" id="effects" min="0" max="100" value="60" />
             </label>
           </div>
@@ -140,7 +139,7 @@
   <!-- ===== 영상 조작 모드에서만 보이는 복귀 버튼 ===== -->
   <button type="button" class="btn video-exit" id="video-mode-exit" hidden title="Esc 키로도 돌아갈 수 있어요">돌아가기</button>
 
-  <!-- ===== 일기 목록 (Posts를 눌렀을 때만) — 바탕을 누르면 닫힘 ===== -->
+  <!-- ===== 일기 목록 (일기 목록 버튼을 눌렀을 때만) — 바탕을 누르면 닫힘 ===== -->
   <div class="posts" id="posts" hidden>
     <div class="posts__track" aria-hidden="true"><div class="posts__thumb" id="posts-thumb"></div></div>
     <div class="posts__scroll" id="posts-scroll">
@@ -165,7 +164,7 @@
     <span id="clock-time">PM 14:23</span>
   </footer>
 
-  <script src="assets/badwords-ko.js?v=20261209-4"></script>
-  <script src="script.js?v=20261209-4"></script>
+  <script src="assets/badwords-ko.js?v=20261209-5"></script>
+  <script src="script.js?v=20261209-5"></script>
 </body>
 </html>
