@@ -17,4 +17,5 @@ HTML · CSS · JavaScript (프레임워크 없음)
 - 버튼 디자인 참고: [CSS 버튼 디자인 스타일 모음 (inpa)](https://inpa.tistory.com/entry/CSS-%F0%9F%92%8D-%EB%B2%84%ED%8A%BC-%EB%94%94%EC%9E%90%EC%9D%B8-%EB%AA%A8%EC%9D%8C)
 - 욕설·비속어 목록: [badwords-ko](https://www.npmjs.com/package/badwords-ko) (MIT License, © 2015 Michael Price)
 - 저장 거부·URL 잠금 효과 참고: [Button Collection (alphardex, CodePen)](https://codepen.io/alphardex/pen/VwwVLdM) 의 Through, Cross Bar
+- 별 안내 메시지 효과 참고: [Black&White Button (yuhomyan, CodePen)](https://codepen.io/yuhomyan/pen/LYNVVNO) 첫 줄 6번째 버튼
 - 글꼴: 네이버 [나눔스퀘어, 나눔스퀘어_ac](https://hangeul.naver.com/font) (SIL Open Font License 1.1). 웹용 파일은 npm `@kfonts` 패키지에서 가져왔습니다.

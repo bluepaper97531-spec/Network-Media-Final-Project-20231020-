@@ -11,7 +11,7 @@
        열 때 version.txt(캐시 안 함)를 확인해 옛 페이지면 한 번 새로고침 -->
   <script>
     (function () {
-      var PAGE_VERSION = "20261209-5";
+      var PAGE_VERSION = "20261209-6";
       fetch("version.txt?t=" + Date.now(), { cache: "no-store" })
         .then(function (r) { return r.ok ? r.text() : ""; })
         .then(function (latest) {
@@ -25,7 +25,7 @@
         .catch(function () {});
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=20261209-5" />
+  <link rel="stylesheet" href="style.css?v=20261209-6" />
 </head>
 <body>
 
@@ -77,8 +77,15 @@
         <p class="quote-dock__text" id="dock-text"></p>
       </aside>
 
-      <!-- 오른쪽 아래: 일기 목록 · 게이지 -->
+      <!-- 오른쪽 아래: (별 안내 메시지) · 일기 목록 · 게이지 -->
       <div class="writing-actions">
+        <!-- 별 개수가 바뀌면 그 단계의 제한을 알려 줌. 10초 뒤 또는 누르면 사라짐 -->
+        <div class="star-notice" id="star-notice" role="status" hidden>
+          <span class="star-notice__inner">
+            <strong class="star-notice__title" id="star-notice-title"></strong>
+            <span class="star-notice__body" id="star-notice-body"></span>
+          </span>
+        </div>
         <button class="fade-btn posts-btn" id="posts-btn" title="일기 목록">일기 목록</button>
         <div class="gauge" id="gauge">
           <div class="gauge__head">
@@ -164,7 +171,7 @@
     <span id="clock-time">PM 14:23</span>
   </footer>
 
-  <script src="assets/badwords-ko.js?v=20261209-5"></script>
-  <script src="script.js?v=20261209-5"></script>
+  <script src="assets/badwords-ko.js?v=20261209-6"></script>
+  <script src="script.js?v=20261209-6"></script>
 </body>
 </html>

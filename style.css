@@ -302,14 +302,39 @@ main { position: relative; min-height: 0; }
 }
 .compose__badges[hidden], .badge[hidden] { display: none; }
 .badge {
+  position: relative;
+  isolation: isolate;          /* Cross Bar 막대(z-index:-1)가 바탕 위·글씨 아래에 오도록 */
+  overflow: hidden;
   display: inline-flex;
   align-items: center;
   height: calc(23 * var(--u));
-  padding: calc(2 * var(--u)) calc(14 * var(--u)) 0;   /* 나눔스퀘어는 글자가 살짝 위에 붙어 보여 위쪽에 2u를 더 줌 */
+  padding: var(--badge-pad-top, calc(1.5 * var(--u))) calc(13 * var(--u)) 0;  /* 나눔스퀘어는 글자가 위에 붙어 보여 위쪽을 조금 더 줌 */
   line-height: 1;
   background: rgba(170, 30, 30, 0.6);
-  font-size: calc(17 * var(--u));
+  font-size: calc(15 * var(--u));
   color: #fff;
+}
+/* 글자 수 부족으로 저장 거부: URL 칸과 같은 Cross Bar (흰 막대 + 빨간 글씨) */
+.badge::before,
+.badge::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: 50%;
+  z-index: -1;
+  background: #fff;
+  transform: scaleX(0);
+  pointer-events: none;
+}
+.badge::before { top: 0; transform-origin: left; }
+.badge::after { top: 50%; transform-origin: right; }
+.badge.is-crossbar::before { animation: crossbar-top 2.6s ease forwards; }
+.badge.is-crossbar::after { animation: crossbar-bottom 2.6s ease forwards; }
+.badge.is-crossbar { animation: badge-crossbar-text 2.6s ease; }
+@keyframes badge-crossbar-text {
+  0%, 100% { color: #fff; }
+  15%, 80% { color: #9e1b1b; }
 }
 .badge b { font-weight: 700; margin-left: calc(4 * var(--u)); }
 
@@ -396,6 +421,59 @@ main { position: relative; min-height: 0; }
   flex-direction: column;
   align-items: flex-end;
   gap: calc(13 * var(--u));
+}
+
+/* 별 안내 메시지 (일기 목록 버튼 위)
+   참고: yuhomyan, "Black&White Button" (CodePen LYNVVNO) 첫 줄 6번째 버튼
+   → 하얀 외곽선이 네 변에서 같은 속도로 그려지며 내용이 페이드인, 직후 외곽선은 페이드아웃 */
+.star-notice {
+  position: relative;
+  margin-bottom: calc(19 * var(--u));
+  padding: calc(14 * var(--u)) calc(16 * var(--u)) calc(15 * var(--u));
+  max-width: calc(100vw - calc(24 * var(--u)));
+  background: rgba(0, 0, 0, 0.5);
+  color: #fff;
+  cursor: pointer;
+  text-align: left;
+  opacity: 0;
+  transition: opacity 0.6s ease;
+}
+.star-notice.is-on { opacity: 1; }
+.star-notice__inner { display: block; }
+.star-notice__title { display: block; font-weight: 700; font-size: calc(20 * var(--u)); margin-bottom: calc(9 * var(--u)); }
+.star-notice__body { display: block; font-size: calc(14.5 * var(--u)); line-height: 1.4; white-space: pre-line; }
+.star-notice::before,
+.star-notice::after,
+.star-notice__inner::before,
+.star-notice__inner::after {
+  content: "";
+  position: absolute;
+  background: #fff;
+  pointer-events: none;
+}
+/* 세로선: 오른쪽은 위에서, 왼쪽은 아래에서 */
+.star-notice::before,
+.star-notice::after { width: calc(2 * var(--u)); height: 0; }
+.star-notice::before { right: 0; top: 0; }
+.star-notice::after { left: 0; bottom: 0; }
+/* 가로선: 위는 왼쪽에서, 아래는 오른쪽에서 */
+.star-notice__inner::before,
+.star-notice__inner::after { height: calc(2 * var(--u)); width: 0; }
+.star-notice__inner::before { left: 0; top: 0; }
+.star-notice__inner::after { right: 0; bottom: 0; }
+.star-notice.is-drawing::before,
+.star-notice.is-drawing::after { animation: notice-line-v 1.2s ease forwards; }
+.star-notice.is-drawing .star-notice__inner::before,
+.star-notice.is-drawing .star-notice__inner::after { animation: notice-line-h 1.2s ease forwards; }
+@keyframes notice-line-v {
+  0%   { height: 0; opacity: 1; }
+  42%  { height: 100%; opacity: 1; }
+  100% { height: 100%; opacity: 0; }
+}
+@keyframes notice-line-h {
+  0%   { width: 0; opacity: 1; }
+  42%  { width: 100%; opacity: 1; }
+  100% { width: 100%; opacity: 0; }
 }
 .posts-btn {
   padding: calc(5 * var(--u)) calc(13 * var(--u)) calc(6 * var(--u));

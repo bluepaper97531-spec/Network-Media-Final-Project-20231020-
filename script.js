@@ -631,6 +631,8 @@ function applyRestrictions() {
 // (alphardex, "Button Collection" CodePen의 Through 효과를 빨간색으로)
 function rejectSave(reason) {
   replay($("text-wrap"), "is-through");
+  // 글자 수 부족: 글자 수 칸에 URL 칸과 같은 Cross Bar
+  if (reason.startsWith("글자 수")) replay($("badge-count"), "is-crossbar");
   sfx.error();
   setStatus(`저장할 수 없어요: ${reason}`);
 }
@@ -1204,7 +1206,53 @@ const quoteDock = (() => {
 })();
 
 // =========================================================
-// 게이지(Amount of Diary Writing)와 별
+// 별 안내 메시지: 별 개수가 바뀌거나 별을 누르면 일기 목록 버튼 위에 나타남
+// 10초 뒤 자동으로, 또는 누르면 바로 페이드아웃
+// =========================================================
+const STAR_NOTICES = [
+  null,
+  ["별이 1개가 되었습니다.", "명언은 더 이상 사라지지 않고 화면 하단에 상시 표시됩니다.\n배경에서 재생되는 영상의 밝기와 음량, 웹페이지의 효과음의 음량 모두\n최대 80까지 조정이 가능합니다."],
+  ["별이 2개가 되었습니다.", "일기를 저장하기 위해서는 글자 수 최소 500개를 충족해야 합니다.\n배경에서 재생되는 영상의 밝기와 음량, 웹페이지의 효과음의 음량 모두\n최대 60까지 조정이 가능합니다."],
+  ["별이 3개가 되었습니다.", "일기의 제목, 본문에 비속어나 욕설이 포함되어 있을 경우 저장이 거부됩니다.\n배경에서 재생되는 영상의 밝기와 음량, 웹페이지의 효과음의 음량 모두\n최대 40까지 조정이 가능합니다."],
+  ["별이 4개가 되었습니다.", "일기의 본문에 맞춤법 오류가 존재할 경우 저장이 거부됩니다.\n배경에서 재생되는 영상의 밝기와 음량, 웹페이지의 효과음의 음량 모두\n최대 20까지 조정이 가능합니다."],
+  ["별이 5개가 되었습니다.", "더 이상 제목을 수정할 수 없으며, 자동으로 제목에는 오늘의 날짜가 배정됩니다.\n배경 화면의 영상 기능과 이에 연동되는 영상의 밝기와 음량,\n그리고 효과음의 음량 모두 활성화할 수 없습니다."],
+];
+const starNotice = (() => {
+  const el = $("star-notice");
+  const SHOW_MS = 10000;
+  const FADE_MS = 600; // style.css .star-notice transition과 같게
+  let autoTimer = null;
+  let hideTimer = null;
+
+  function hide() {
+    clearTimeout(autoTimer);
+    if (el.hidden) return;
+    el.classList.remove("is-on");
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(() => {
+      el.hidden = true;
+      el.classList.remove("is-drawing");
+    }, FADE_MS);
+  }
+  function show(stars) {
+    const msg = STAR_NOTICES[stars];
+    if (!msg) { hide(); return; }
+    clearTimeout(autoTimer);
+    clearTimeout(hideTimer);
+    $("star-notice-title").textContent = msg[0];
+    $("star-notice-body").textContent = msg[1];
+    el.hidden = false;
+    el.classList.remove("is-on", "is-drawing");
+    void el.offsetWidth;
+    el.classList.add("is-on", "is-drawing"); // 외곽선이 그려지며 내용이 페이드인 → 외곽선은 사라짐
+    autoTimer = setTimeout(hide, SHOW_MS);
+  }
+  el.addEventListener("click", hide);
+  return { show, hide };
+})();
+
+// =========================================================
+// 게이지(일기 작성량)와 별
 // - 일기를 저장하면 +25
 // - 쓰다가 30초 멈추면 / 다른 탭에 30초 있다 오면: 게이지가 5초간 깜빡임
 // - 1분 이상 멈추거나 / 다른 탭에 1분 이상 있다 오면: 명언 후 -3
@@ -1240,6 +1288,7 @@ const gauge = (() => {
     fill.style.width = `${state.points}%`;
     pointsOut.textContent = state.points;
     applyRestrictions();
+    starNotice.show(state.stars); // 별이 늘든 줄든 그 단계의 제한을 알려 줌
   }
   function renderStars(newOne = false) {
     const box = $("stars");
@@ -1275,7 +1324,11 @@ const gauge = (() => {
 
   // 시연용 숨은 기능
   $("stars").addEventListener("click", (e) => {
-    if (!e.shiftKey && !e.altKey) return;
+    if (!e.shiftKey && !e.altKey) {
+      // 그냥 누르면: 지금 단계의 안내 메시지를 다시 보여 줌
+      if (state.stars > 0) { sfx.click(); starNotice.show(state.stars); }
+      return;
+    }
     e.preventDefault();
     const before = state.stars;
     state.stars = Math.max(0, Math.min(MAX_STARS, state.stars + (e.shiftKey ? 1 : -1)));
@@ -1704,11 +1757,9 @@ function applySound() {
 //  ★5 셋 다 0으로 고정 + URL 칸 잠금 + 틀어져 있던 영상 정지
 function bgLimits() {
   const lim = { lighting: 100, sound: 100, effects: 100 };
-  if (STARS >= 1) { lim.sound = 60; lim.effects = 60; }
-  if (STARS >= 2) lim.lighting = 50;
-  if (STARS >= 3) { lim.lighting = 30; lim.sound = 30; lim.effects = 30; }
-  if (STARS >= 4) { lim.lighting = 15; lim.sound = 15; }
-  if (STARS >= 5) { lim.lighting = 0; lim.sound = 0; lim.effects = 0; }
+  // ★1: 80, ★2: 60, ★3: 40, ★4: 20, ★5: 0 (화면 밝기·음량·효과음 모두)
+  const cap = [100, 80, 60, 40, 20, 0][Math.min(STARS, 5)];
+  for (const k of Object.keys(lim)) lim[k] = cap;
   return lim;
 }
 const sliderOf = { lighting: lightingEl, sound: soundEl, effects: effectsEl };
