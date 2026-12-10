@@ -107,7 +107,7 @@ button { font: inherit; cursor: pointer; border: none; background: none; color: 
   position: absolute;
   inset: 0;
   background: #000;
-  opacity: 0.3;               /* Lighting 슬라이더로 조절 */
+  opacity: 0;                 /* 화면 밝기 슬라이더로 조절 — 영상이 있을 때만 (script.js applyLighting) */
   transition: opacity 0.2s linear;
   pointer-events: none;
 }
@@ -228,7 +228,7 @@ main { position: relative; min-height: 0; }
 .compose__head { position: relative; }
 .compose__head .new-btn {
   position: absolute;
-  top: calc(4 * var(--u));
+  top: calc(-3 * var(--u));     /* 1.5배로 커진 만큼 위로 올려 제목 칸과 가운데를 맞춤 */
   left: calc(100% + calc(12 * var(--u)));
 }
 /* 제목·내용 칸: 글자를 꾸밀 수 있는 편집 칸(contenteditable) */
@@ -294,12 +294,41 @@ main { position: relative; min-height: 0; }
 .mark-grammar { color: #a3a3a3; font-style: italic; }
 
 /* ★2 글자 수, ★4 문법 오류 개수 */
+/* 본문 칸 아래 한 줄: 왼쪽 배지들, 오른쪽 포인트 알림 */
+.compose__under {
+  display: flex;
+  align-items: flex-start;
+  gap: calc(12 * var(--u));
+  margin-top: calc(14 * var(--u));
+}
 .compose__badges {
   display: flex;
   flex-wrap: wrap;
   gap: calc(8 * var(--u)) calc(22 * var(--u));
-  margin-top: calc(14 * var(--u));
 }
+
+/* 포인트 알림: 왼쪽에서 오른쪽으로 닦이며 나타나고, 4초 뒤 다시 왼쪽에서 오른쪽으로 닦이며 사라짐
+   참고: yuhomyan, "Black&White Button" (CodePen LYNVVNO) 3번째 줄 첫 번째 버튼 */
+.point-pop {
+  margin-left: auto;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  height: calc(23 * var(--u));
+  padding: calc(1.5 * var(--u)) calc(16 * var(--u)) 0;
+  line-height: 1;
+  font-weight: 700;
+  font-size: calc(15 * var(--u));
+  white-space: nowrap;
+  visibility: hidden;
+  clip-path: inset(0 100% 0 0);
+}
+.point-pop.is-plus  { background: #fff; color: #000; }     /* 증가: 하얀 바탕, 검은 글씨 */
+.point-pop.is-minus { background: #b3261e; color: #fff; }  /* 차감: 빨간 바탕, 하얀 글씨 */
+.point-pop.is-in  { visibility: visible; animation: pop-wipe-in 0.45s ease forwards; }
+.point-pop.is-out { visibility: visible; animation: pop-wipe-out 0.45s ease forwards; }
+@keyframes pop-wipe-in  { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes pop-wipe-out { from { clip-path: inset(0 0 0 0); } to { clip-path: inset(0 0 0 100%); } }
 .compose__badges[hidden], .badge[hidden] { display: none; }
 .badge {
   position: relative;
@@ -406,13 +435,13 @@ main { position: relative; min-height: 0; }
 
 .new-btn {
   flex-shrink: 0;
-  width: calc(28 * var(--u)); height: calc(28 * var(--u));
+  width: calc(42 * var(--u)); height: calc(42 * var(--u));   /* 체크(저장) 버튼: 예전 + 의 1.5배 */
   border-radius: 50%;
   background: rgba(0, 0, 0, 0.5);       /* 투명도 50%의 검정 */
   display: grid;
   place-items: center;
 }
-.new-btn svg { width: calc(20 * var(--u)); height: calc(20 * var(--u)); stroke: #fff; stroke-width: 2; fill: none; stroke-linecap: round; }
+.new-btn svg { width: calc(30 * var(--u)); height: calc(30 * var(--u)); stroke: #fff; stroke-width: 2; fill: none; stroke-linecap: round; }
 
 .writing-actions {
   position: absolute;
@@ -881,6 +910,7 @@ main { position: relative; min-height: 0; }
 .video-mode-row.is-locked { cursor: not-allowed; }
 .video-mode-row.is-locked .video-mode-hint { opacity: 0.3; text-decoration: line-through; text-decoration-thickness: calc(1.5 * var(--u)); }
 .credit { margin-top: calc(16.2 * var(--u)); font-size: calc(13.5 * var(--u)); color: rgba(255, 255, 255, 0.6); text-align: center; text-shadow: var(--text-shadow); }
+.credit__sep { margin: 0 calc(8 * var(--u)); opacity: 0.7; }
 
 .sliders { display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(37.8 * var(--u)); }
 .slider { display: flex; flex-direction: column; align-items: center; gap: calc(5.4 * var(--u)); font-size: calc(14.9 * var(--u)); color: #ddd; text-shadow: var(--text-shadow); }
@@ -963,4 +993,49 @@ input[type="range"]::-moz-range-thumb {
   #background { padding: 90px 16px 16px; }
   .video-mode-row { flex-direction: column; gap: 6px; }
   .quote-dock { bottom: 230px; width: calc(100vw - 32px); }
+}
+
+/* =========================================================
+   접속 화면: 흐린 반투명 검정 위에 제목, 오른쪽에 깜빡이는 안내
+   ========================================================= */
+.intro {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 calc(70 * var(--u)) 0 calc(75 * var(--u));
+  background: rgba(0, 0, 0, 0.72);
+  -webkit-backdrop-filter: blur(calc(6 * var(--u)));
+  backdrop-filter: blur(calc(6 * var(--u)));
+  color: #fff;
+  cursor: pointer;
+  transition: opacity 0.6s ease;
+}
+.intro.is-leaving { opacity: 0; pointer-events: none; }
+.intro__brand { display: inline-flex; flex-direction: column; align-items: flex-end; }
+.intro__title {
+  margin: 0;
+  font-family: "NanumSquareAc", "NanumSquare", sans-serif;
+  font-weight: 400;
+  font-size: calc(108 * var(--u));
+  line-height: 1.1;
+  letter-spacing: calc(1 * var(--u));
+}
+.intro__sub { margin: calc(14 * var(--u)) calc(2 * var(--u)) 0 0; font-size: calc(22 * var(--u)); }
+.intro__hint {
+  margin: 0;
+  font-size: calc(22 * var(--u));
+  line-height: 1.75;
+  animation: intro-pulse 2.4s ease-in-out infinite;
+}
+.intro__hint span { font-family: "NanumSquareAc", "NanumSquare", sans-serif; font-size: calc(19 * var(--u)); }
+@keyframes intro-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+@media (max-width: 900px) {
+  .intro { flex-direction: column; justify-content: center; gap: 60px; padding: 24px; text-align: center; }
+  .intro__title { font-size: 56px; }
 }

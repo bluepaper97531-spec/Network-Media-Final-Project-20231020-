@@ -11,7 +11,7 @@
        열 때 version.txt(캐시 안 함)를 확인해 옛 페이지면 한 번 새로고침 -->
   <script>
     (function () {
-      var PAGE_VERSION = "20261209-7";
+      var PAGE_VERSION = "20261210-1";
       fetch("version.txt?t=" + Date.now(), { cache: "no-store" })
         .then(function (r) { return r.ok ? r.text() : ""; })
         .then(function (latest) {
@@ -25,9 +25,17 @@
         .catch(function () {});
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=20261209-7" />
+  <link rel="stylesheet" href="style.css?v=20261210-1" />
 </head>
 <body>
+  <!-- 접속 화면: 주소로 처음 열거나 새로고침할 때만. 아무 데나 누르면 사라짐 -->
+  <div class="intro" id="intro" role="button" tabindex="0" aria-label="클릭하여 접속하십시오">
+    <div class="intro__brand">
+      <h1 class="intro__title">Digital Diary</h1>
+      <p class="intro__sub">디지털 일기장</p>
+    </div>
+    <p class="intro__hint">클릭하여 접속하십시오.<br /><span lang="en">Click to access.</span></p>
+  </div>
 
   <!-- ===== 배경 영상 레이어 (두 화면 공통) ===== -->
   <div id="bg-layer" aria-hidden="true">
@@ -63,10 +71,14 @@
           <div class="compose__text" id="diary-text" role="textbox" aria-multiline="true" aria-label="내용" spellcheck="false"
             data-placeholder="적고 싶은 내용을 적으시오.&#10;더 많은 내용을 적을 수록 당신의 깊이는 더 깊어집니다."></div>
         </div>
-        <!-- 별 2개부터 글자 수, 별 4개부터 맞춤법 오류 개수 -->
-        <div class="compose__badges" id="compose-badges" hidden>
-          <span class="badge" id="badge-count">글자 수 <b><span id="count-now">0</span>/500</b></span>
-          <span class="badge" id="badge-grammar">문법 오류 개수 <b id="grammar-now">0</b></span>
+        <div class="compose__under">
+          <!-- 별 2개부터 글자 수, 별 4개부터 맞춤법 오류 개수 -->
+          <div class="compose__badges" id="compose-badges" hidden>
+            <span class="badge" id="badge-count">글자 수 <b><span id="count-now">0</span>/500</b></span>
+            <span class="badge" id="badge-grammar">문법 오류 개수 <b id="grammar-now">0</b></span>
+          </div>
+          <!-- 포인트가 오르내릴 때 잠깐 나타남 ("+ 25 포인트" / "− 3 포인트") -->
+          <span class="point-pop" id="point-pop" aria-live="polite"></span>
         </div>
         <span class="sr-only" id="editor-status" role="status"></span>
       </div>
@@ -137,7 +149,7 @@
               <input type="range" id="effects" min="0" max="100" value="60" />
             </label>
           </div>
-          <p class="credit">Sound effects: <cite>Rain World</cite> © Videocult</p>
+          <p class="credit">Sound effects: <cite>Rain World</cite> © Videocult <span class="credit__sep">|</span> 제작자: 김형석 (20231020)</p>
         </div>
       </div>
     </section>
@@ -171,7 +183,7 @@
     <span id="clock-time">PM 14:23</span>
   </footer>
 
-  <script src="assets/badwords-ko.js?v=20261209-7"></script>
-  <script src="script.js?v=20261209-7"></script>
+  <script src="assets/badwords-ko.js?v=20261210-1"></script>
+  <script src="script.js?v=20261210-1"></script>
 </body>
 </html>

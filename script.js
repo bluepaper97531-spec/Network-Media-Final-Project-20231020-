@@ -1206,6 +1206,32 @@ const quoteDock = (() => {
 })();
 
 // =========================================================
+// 포인트 알림: 포인트가 오르내릴 때 본문 칸 아래 오른쪽에 잠깐 나타남
+// 왼쪽→오른쪽으로 닦이며 나타나고, 4초 뒤 다시 왼쪽→오른쪽으로 닦이며 사라짐
+// =========================================================
+const pointPop = (() => {
+  const el = $("point-pop");
+  const STAY_MS = 4000;
+  const WIPE_MS = 450; // style.css pop-wipe 애니메이션 길이와 같게
+  let stayTimer = null;
+  let endTimer = null;
+  function show(n) {
+    clearTimeout(stayTimer);
+    clearTimeout(endTimer);
+    el.textContent = `${n > 0 ? "+" : "−"} ${Math.abs(n)} 포인트`;
+    el.classList.remove("is-in", "is-out", "is-plus", "is-minus");
+    void el.offsetWidth;
+    el.classList.add(n > 0 ? "is-plus" : "is-minus", "is-in");
+    stayTimer = setTimeout(() => {
+      el.classList.remove("is-in");
+      el.classList.add("is-out");
+      endTimer = setTimeout(() => el.classList.remove("is-out"), WIPE_MS);
+    }, WIPE_MS + STAY_MS);
+  }
+  return { show };
+})();
+
+// =========================================================
 // 별 안내 메시지: 별 개수가 바뀌거나 별을 누르면 일기 목록 버튼 위에 나타남
 // 10초 뒤 자동으로, 또는 누르면 바로 페이드아웃
 // =========================================================
@@ -1349,6 +1375,7 @@ const gauge = (() => {
       const from = state.points;
       const to = Math.max(0, Math.min(100, from + n));
       if (to === from) return;
+      pointPop.show(n); // 본문 칸 아래 "+ 25 포인트" / "− 3 포인트"
       moving(to >= 100 ? 1100 + 800 : 950); // 가득 차면 0으로 돌아가는 것까지
       fill.style.width = `${to}%`;
       countTo(from, to);
@@ -1402,7 +1429,7 @@ const idle = (() => {
   // 1초마다 확인
   setInterval(() => {
     if (document.hidden || quoteOverlay.isShowing()) return;   // 잠시 멈춤 (시간은 이어서 셈)
-    if (!writingActive() || !hasWriting() || !postsEl.hidden) {  // 쓰는 중이 아니면 처음부터
+    if (STARS < 3 || !writingActive() || !hasWriting() || !postsEl.hidden) {  // 별 3개 미만이거나 쓰는 중이 아니면 처음부터
       reset();
       return;
     }
@@ -1425,7 +1452,7 @@ const idle = (() => {
     if (hiddenAt === null) return;
     const away = Date.now() - hiddenAt;
     hiddenAt = null;
-    if (writingActive() && hasWriting() && !quoteOverlay.isShowing()) {
+    if (STARS >= 3 && writingActive() && hasWriting() && !quoteOverlay.isShowing()) {
       if (away >= PENALTY_AFTER) penalty(true);
       else if (away >= BLINK_AFTER) gauge.blink();
     }
@@ -1686,6 +1713,7 @@ $("url-form").addEventListener("submit", (e) => {
 
 // ---------- 재생/정지 버튼 ----------
 function updatePlayButton() {
+  applyLighting(); // 영상이 생기거나 없어질 때 어둡게 하는 막도 함께
   const playing = !!activeBackend && activeBackend.isPlaying();
   playBtn.classList.toggle("is-playing", playing);
   playBtn.setAttribute("aria-label", playing ? "일시정지" : "재생");
@@ -1743,8 +1771,9 @@ progressBar.addEventListener("change", () => {
 
 // ---------- 밝기 · 음량 ----------
 function applyLighting() {
-  // 밝기 100 → 막 투명, 밝기 0 → 막 거의 검정
-  $("bg-dim").style.opacity = ((100 - lightingEl.value) / 100) * 0.9;
+  // 밝기 100 → 막 투명, 밝기 0 → 막 거의 검정. 영상이 없을 때는 바탕을 어둡게 하지 않음
+  const dim = activeBackend ? ((100 - lightingEl.value) / 100) * 0.9 : 0;
+  $("bg-dim").style.opacity = dim;
 }
 
 function applySound() {
@@ -1911,6 +1940,25 @@ document.addEventListener("keydown", (e) => {
 
 
 // ---------- 시작 ----------
+// 접속 화면: 주소로 열거나 새로고침할 때마다 먼저 나타남. 아무 데나 누르면(또는 Enter) 사라짐
+(() => {
+  const intro = $("intro");
+  if (!intro) return;
+  intro.focus({ preventScroll: true });
+  let done = false;
+  function enter(e) {
+    if (done) return;
+    if (e.type === "keydown" && !["Enter", " "].includes(e.key)) return;
+    e.preventDefault();
+    done = true;
+    sfx.click();
+    intro.classList.add("is-leaving");
+    setTimeout(() => intro.remove(), 600);
+    idle.reset();
+  }
+  intro.addEventListener("click", enter);
+  intro.addEventListener("keydown", enter);
+})();
 gauge.render();
 applyRestrictions();
 restoreDraft();
