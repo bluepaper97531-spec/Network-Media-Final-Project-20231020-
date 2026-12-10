@@ -1945,7 +1945,7 @@ document.addEventListener("keydown", (e) => {
   const intro = $("intro");
   if (!intro) return;
   intro.focus({ preventScroll: true });
-  // 제목을 글자 하나씩 나눔 → 1초 뒤 위에서 아래로 한 글자씩 내려옴, 안내 문구는 페이드인
+  // 제목을 글자 하나씩 나눔 → 4초 뒤(바탕이 다 걷힌 뒤) 위에서 아래로 한 글자씩 내려옴, 안내 문구는 페이드인
   const title = intro.querySelector(".intro__title");
   const text = title.textContent;
   title.setAttribute("aria-label", text);
@@ -1956,11 +1956,11 @@ document.addEventListener("keydown", (e) => {
     box.setAttribute("aria-hidden", "true");
     const inner = document.createElement("span");
     inner.textContent = ch === " " ? "\u00a0" : ch;
-    inner.style.animationDelay = `${i * 70}ms`;
+    inner.style.animationDelay = `${i * 95}ms`;
     box.appendChild(inner);
     title.appendChild(box);
   });
-  setTimeout(() => intro.classList.add("is-ready"), 1000);
+  setTimeout(() => intro.classList.add("is-ready"), 4000); // 바탕이 완전 검정 → 반투명으로 바뀐 뒤
   let done = false;
   function enter(e) {
     if (done) return;
