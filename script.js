@@ -1211,7 +1211,7 @@ const quoteDock = (() => {
 // =========================================================
 const pointPop = (() => {
   const el = $("point-pop");
-  const STAY_MS = 4000;
+  const STAY_MS = 2400; // 예전 4초의 60%
   const WIPE_MS = 450; // style.css pop-wipe 애니메이션 길이와 같게
   let stayTimer = null;
   let endTimer = null;
@@ -1945,6 +1945,22 @@ document.addEventListener("keydown", (e) => {
   const intro = $("intro");
   if (!intro) return;
   intro.focus({ preventScroll: true });
+  // 제목을 글자 하나씩 나눔 → 1초 뒤 위에서 아래로 한 글자씩 내려옴, 안내 문구는 페이드인
+  const title = intro.querySelector(".intro__title");
+  const text = title.textContent;
+  title.setAttribute("aria-label", text);
+  title.textContent = "";
+  [...text].forEach((ch, i) => {
+    const box = document.createElement("span");
+    box.className = "intro__ch";
+    box.setAttribute("aria-hidden", "true");
+    const inner = document.createElement("span");
+    inner.textContent = ch === " " ? "\u00a0" : ch;
+    inner.style.animationDelay = `${i * 70}ms`;
+    box.appendChild(inner);
+    title.appendChild(box);
+  });
+  setTimeout(() => intro.classList.add("is-ready"), 1000);
   let done = false;
   function enter(e) {
     if (done) return;

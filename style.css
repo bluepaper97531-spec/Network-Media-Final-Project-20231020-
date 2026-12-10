@@ -1023,13 +1023,32 @@ input[type="range"]::-moz-range-thumb {
   line-height: 1.1;
   letter-spacing: calc(1 * var(--u));
 }
-.intro__sub { margin: calc(14 * var(--u)) calc(2 * var(--u)) 0 0; font-size: calc(22 * var(--u)); }
+.intro__sub { margin: calc(14 * var(--u)) calc(2 * var(--u)) 0 0; font-size: calc(22 * var(--u)); opacity: 0; }
 .intro__hint {
   margin: 0;
   font-size: calc(22 * var(--u));
   line-height: 1.75;
-  animation: intro-pulse 2.4s ease-in-out infinite;
+  opacity: 0;
 }
+/* 처음 1초는 어두운 바탕만 → 제목 글자가 위에서 아래로 하나씩 내려옴
+   참고: Aaron Iker, "Button Hover Effects" (CodePen bGGVMbY) 의 Reverse */
+.intro__ch {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: top;
+  padding-bottom: 0.22em;     /* g, y 꼬리가 잘리지 않게 */
+  margin-bottom: -0.22em;
+}
+.intro__ch > span {
+  display: inline-block;
+  transform: translateY(-110%);
+}
+.intro.is-ready .intro__ch > span { animation: intro-drop 0.6s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+@keyframes intro-drop { to { transform: translateY(0); } }
+/* 안내 문구는 제목과 동시에 페이드인한 뒤 밝아졌다 어두워짐을 반복, 부제는 제목이 다 내려온 뒤 페이드인 */
+.intro.is-ready .intro__hint { animation: intro-fade 1s ease forwards, intro-pulse 2.4s ease-in-out 1s infinite; }
+.intro.is-ready .intro__sub { animation: intro-fade 0.8s ease 1s forwards; }
+@keyframes intro-fade { from { opacity: 0; } to { opacity: 1; } }
 .intro__hint span { font-family: "NanumSquareAc", "NanumSquare", sans-serif; font-size: calc(19 * var(--u)); }
 @keyframes intro-pulse {
   0%, 100% { opacity: 1; }
