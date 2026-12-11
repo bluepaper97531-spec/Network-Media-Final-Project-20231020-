@@ -784,6 +784,8 @@ function rejectSave(reason) {
   replay($("text-wrap"), "is-through");
   // 글자 수 부족: 글자 수 칸에 URL 칸과 같은 Cross Bar
   if (STARS >= 2 && countChars(textEl.value) < MIN_CHARS) replay($("badge-count"), "is-crossbar");
+  // 맞춤법 오류가 있으면: 문법 오류 개수 칸에도 같은 Cross Bar (둘 다 걸리면 둘 다)
+  if (STARS >= 4 && findGrammar(textEl.value).length) replay($("badge-grammar"), "is-crossbar");
   sfx.error();
   setStatus(t("cant_save", { r: reason }));
 }
