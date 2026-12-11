@@ -15,8 +15,17 @@ function formatDate(date) {
 }
 
 // ---------- 언어 (한국어 ↔ English) ----------
-// 처음엔 브라우저 언어를 따름(한국어 브라우저 → 한국어, 그 밖 → 영어). Ctrl+L 로 바꿈(기억하지 않음).
-let LANG = /^ko\b/i.test(navigator.language || "") ? "ko" : "en";
+// 처음 접속: 브라우저 언어를 따름(한국어 브라우저 → 한국어, 그 밖 → 영어).
+// Ctrl+L 로 바꾸면 기억해 두고, 다음 접속부터는 마지막으로 고른 언어로 시작.
+const LANG_KEY = "diary.lang";
+function loadLang() {
+  try {
+    const saved = localStorage.getItem(LANG_KEY);
+    if (saved === "ko" || saved === "en") return saved;
+  } catch {}
+  return /^ko\b/i.test(navigator.language || "") ? "ko" : "en";
+}
+let LANG = loadLang();
 const STR = {
   ko: {
     doc_title: "디지털 일기장",
@@ -117,6 +126,7 @@ const languageHooks = [];
 function onLanguageChange(fn) { languageHooks.push(fn); }
 function toggleLanguage() {
   LANG = LANG === "ko" ? "en" : "ko";
+  try { localStorage.setItem(LANG_KEY, LANG); } catch {}
   applyStaticLanguage();
   languageHooks.forEach((fn) => { try { fn(); } catch (err) { console.error(err); } });
 }
