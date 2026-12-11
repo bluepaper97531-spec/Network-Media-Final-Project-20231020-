@@ -14,6 +14,120 @@ function formatDate(date) {
   return `${date.getFullYear()}. ${pad(date.getMonth() + 1)}. ${pad(date.getDate())}`;
 }
 
+// ---------- 언어 (한국어 ↔ English) ----------
+// 처음엔 브라우저 언어를 따름(한국어 브라우저 → 한국어, 그 밖 → 영어). Ctrl+L 로 바꿈(기억하지 않음).
+let LANG = /^ko\b/i.test(navigator.language || "") ? "ko" : "en";
+const STR = {
+  ko: {
+    doc_title: "디지털 일기장",
+    title_aria: "제목", text_aria: "내용", save_title: "저장 (Ctrl+S)", save_aria: "저장",
+    badge_count: "글자 수", badge_grammar: "문법 오류 개수",
+    posts_btn: "일기 목록", gauge_label: "일기 작성량", points: "포인트",
+    progress_aria: "재생 위치", play: "재생", pause: "일시정지",
+    url_ph: "배경으로 띄울 영상의 URL을 입력해 주십시오",
+    video_mode_btn: "영상 건너뛰기", video_mode_title: "UI를 숨기고 유튜브 화면을 직접 누를 수 있게 합니다",
+    video_mode_hint: "광고가 나오면 눌러서 '건너뛰기'를 직접 눌러 주십시오.",
+    slider_lighting: "화면 밝기", slider_sound: "음량", slider_effects: "효과음",
+    credit_maker: "제작자: 김형석 (20231020)",
+    video_exit: "돌아가기", video_exit_title: "Esc 키로도 돌아갈 수 있습니다",
+    stars_label: "별 {n}개{max}", stars_max: " (최대)",
+    title_ph: "제목", title_locked_ph: "(오늘 날짜로 자동 배정됨. 수정 불가.)",
+    reason_chars: "글자 수가 부족합니다 ({n}/{min})", reason_bad: "욕설이나 비속어가 있습니다",
+    reason_grammar: "맞춤법 오류가 {n}개 있습니다", cant_save: "저장할 수 없습니다: {r}",
+    storage_fail: "저장 공간에 쓸 수 없습니다 (시크릿 모드인지 확인해 주십시오)",
+    editing: "{d}의 일기를 수정 중", need_text: "한 글자라도 적어야 저장할 수 있습니다.",
+    untitled: "제목 없는 하루", saved: "저장했습니다.", draft_loaded: "작성 중이던 글을 불러왔습니다",
+    card_title: "클릭하면 작성 칸에서 다시 엽니다", del_aria: "이 일기 삭제", del_confirm: "정말 삭제하시겠습니까?",
+    posts_empty: "아직 저장된 일기가 없습니다.\n첫 페이지를 채워 주십시오.",
+    url_hint: "YouTube 또는 mp4 링크를 붙여넣고 Enter를 눌러 주십시오.",
+    url_last: "지난번 배경 주소입니다. Enter를 누르면 다시 재생합니다.",
+    url_changed: "배경 영상을 바꿨습니다.",
+    url_load_fail: "영상을 불러오지 못했습니다. mp4/webm 직접 링크인지 확인해 주십시오.",
+    yt_api_fail: "YouTube API를 불러오지 못했습니다. 인터넷 연결을 확인해 주십시오.",
+    yt_bad_id: "주소의 영상 ID가 올바르지 않습니다.",
+    yt_not_found: "영상을 찾을 수 없습니다 (삭제되었거나 비공개).",
+    yt_blocked: "영상 주인이 다른 사이트에서의 재생을 막아 두었습니다.",
+    yt_local: "로컬 파일로 열면 YouTube가 재생되지 않습니다. 로컬 서버나 배포 주소에서 열어 주십시오.",
+    yt_error: "YouTube 재생 오류 ({code})",
+    url_need_http: "http:// 또는 https://로 시작하는 주소를 넣어 주십시오.",
+    url_https_only: "https:// 주소만 쓸 수 있습니다. (http 영상은 브라우저가 막습니다)",
+    url_file: "파일을 더블클릭해서 열면 YouTube가 재생되지 않을 수 있습니다. 로컬 서버나 배포 주소에서 열어 주십시오.",
+    url_loading: "영상을 불러오는 중…",
+    url_need_video: "먼저 배경으로 쓸 영상 주소를 넣어 주십시오.",
+    need_video_first: "먼저 배경 영상을 틀어 주십시오.",
+  },
+  en: {
+    doc_title: "Digital Diary",
+    title_aria: "Title", text_aria: "Body", save_title: "Save (Ctrl+S)", save_aria: "Save",
+    badge_count: "Characters", badge_grammar: "Spelling errors",
+    posts_btn: "Diary list", gauge_label: "Diary amount", points: "points",
+    progress_aria: "Playback position", play: "Play", pause: "Pause",
+    url_ph: "Enter the URL of a video to use as the background",
+    video_mode_btn: "Skip Video", video_mode_title: "Hides the UI so you can click the YouTube player directly",
+    video_mode_hint: "When an ad plays, press this and click ‘Skip’ yourself.",
+    slider_lighting: "Brightness", slider_sound: "Volume", slider_effects: "Sound effects",
+    credit_maker: "Created by: Kim Hyeongseok (20231020)",
+    video_exit: "Back", video_exit_title: "You can also press Esc to go back.",
+    stars_label: "{n} stars{max}", stars_max: " (max)",
+    title_ph: "Title", title_locked_ph: "(Set to today’s date automatically. Cannot be edited.)",
+    reason_chars: "Not enough characters ({n}/{min})", reason_bad: "Contains swear words or slang",
+    reason_grammar: "{n} spelling error(s)", cant_save: "Cannot save: {r}",
+    storage_fail: "Cannot write to storage (check whether this is a private window)",
+    editing: "Editing the diary from {d}", need_text: "Write at least one character to save.",
+    untitled: "An untitled day", saved: "Saved.", draft_loaded: "Loaded the entry you were writing",
+    card_title: "Click to open it again in the writing box", del_aria: "Delete this entry", del_confirm: "Delete this entry?",
+    posts_empty: "No saved entries yet.\nPlease fill in the first page.",
+    url_hint: "Paste a YouTube or mp4 link and press Enter.",
+    url_last: "This is your last background address. Press Enter to play it again.",
+    url_changed: "Background video changed.",
+    url_load_fail: "Could not load the video. Please check that it is a direct mp4/webm link.",
+    yt_api_fail: "Could not load the YouTube API. Please check your internet connection.",
+    yt_bad_id: "The video ID in the address is not valid.",
+    yt_not_found: "Video not found (deleted or private).",
+    yt_blocked: "The owner of this video does not allow playback on other sites.",
+    yt_local: "YouTube does not play when opened as a local file. Please open it from a local server or the deployed address.",
+    yt_error: "YouTube playback error ({code})",
+    url_need_http: "Please enter an address starting with http:// or https://.",
+    url_https_only: "Only https:// addresses can be used. (Browsers block http videos.)",
+    url_file: "YouTube may not play when the file is opened by double-clicking. Please open it from a local server or the deployed address.",
+    url_loading: "Loading the video…",
+    url_need_video: "Please enter the address of a background video first.",
+    need_video_first: "Please play a background video first.",
+  },
+};
+function t(key, vars = {}) {
+  const s = (STR[LANG] && STR[LANG][key]) ?? STR.ko[key] ?? key;
+  return s.replace(/\{(\w+)\}/g, (_, k) => (k in vars ? vars[k] : `{${k}}`));
+}
+// HTML 안의 고정 문구: data-i18n="키" (글자), data-i18n-attr="속성:키;속성:키"
+function applyStaticLanguage() {
+  document.documentElement.lang = LANG;
+  document.title = t("doc_title");
+  document.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll("[data-i18n-attr]").forEach((el) => {
+    el.dataset.i18nAttr.split(";").forEach((pair) => {
+      const [attr, key] = pair.split(":");
+      if (attr && key) el.setAttribute(attr.trim(), t(key.trim()));
+    });
+  });
+}
+applyStaticLanguage();
+// 언어가 바뀌면 다시 그릴 것들 (각 기능이 등록)
+const languageHooks = [];
+function onLanguageChange(fn) { languageHooks.push(fn); }
+function toggleLanguage() {
+  LANG = LANG === "ko" ? "en" : "ko";
+  applyStaticLanguage();
+  languageHooks.forEach((fn) => { try { fn(); } catch (err) { console.error(err); } });
+}
+// Ctrl+L: 언어 바꾸기 (브라우저 주소창으로 가는 기본 동작은 막음)
+document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.code === "KeyL" || e.key.toLowerCase() === "l")) {
+    e.preventDefault();
+    toggleLanguage();
+  }
+}, true);
+
 // localStorage는 시크릿 모드 등에서 실패할 수 있으므로 try/catch로 감쌈
 const store = {
   get(key, fallback) {
@@ -511,6 +625,27 @@ const GRAMMAR_RULES = [
   [/꾸준이/g, "꾸준히"], [/조용이/g, "조용히"], [/천천이/g, "천천히"], [/건들이/g, "건드리"],
   [/됀/g, "된"], [/됄/g, "될"], [/햇(?=[다어고지네])/g, "했"], [/(?<=[가-힣])엇(?=[다어고지네])/g, "었"],
   [/(?<=[가-힣])겟(?=[다어고지네습])/g, "겠"], [/않(?=하|해|했|함|할)/g, "안"], [/어의가/g, "어이가"],
+  // English: 흔한 오타·맞춤법 실수 (대소문자 구분 없음)
+  ...[
+    ["teh", "the"], ["recieve\\w*", "receive"], ["beleive\\w*", "believe"], ["acheive\\w*", "achieve"],
+    ["wierd", "weird"], ["freind\\w*", "friend"], ["thier", "their"], ["becuase|becasue|beacuse", "because"],
+    ["definately|definatly", "definitely"], ["seperate\\w*", "separate"], ["occured", "occurred"],
+    ["untill", "until"], ["wich", "which"], ["alot", "a lot"], ["tommorow|tomorow|tommorrow", "tomorrow"],
+    ["goverment", "government"], ["enviroment", "environment"], ["accomodat\\w*", "accommodate"],
+    ["adress\\w*", "address"], ["begining", "beginning"], ["calender", "calendar"], ["commited", "committed"],
+    ["existance", "existence"], ["familar", "familiar"], ["finaly", "finally"], ["foward", "forward"],
+    ["happend", "happened"], ["independant", "independent"], ["knowlege", "knowledge"],
+    ["neccessary|necessery|neccesary", "necessary"], ["noticable", "noticeable"], ["occassion\\w*", "occasion"],
+    ["persue", "pursue"], ["prefered", "preferred"], ["realy", "really"], ["recomend\\w*", "recommend"],
+    ["succesful\\w*|successfull", "successful"], ["suprise\\w*", "surprise"], ["truely", "truly"],
+    ["writting", "writing"], ["arguement", "argument"], ["embarass\\w*", "embarrass"], ["grammer", "grammar"],
+    ["libary", "library"], ["maintainance", "maintenance"], ["millenium", "millennium"], ["mispell\\w*", "misspell"],
+    ["posession", "possession"], ["publically", "publicly"], ["refered", "referred"], ["remeber\\w*", "remember"],
+    ["sincerly", "sincerely"], ["thru", "through"], ["togehter|togather", "together"],
+    ["dont", "don't"], ["doesnt", "doesn't"], ["didnt", "didn't"], ["isnt", "isn't"], ["wasnt", "wasn't"],
+    ["couldnt", "couldn't"], ["shouldnt", "shouldn't"], ["wouldnt", "wouldn't"], ["havent", "haven't"],
+    ["could of", "could have"], ["should of", "should have"], ["would of", "would have"],
+  ].map(([w, fix]) => [new RegExp(`\\b(?:${w})\\b`, "gi"), fix]),
 ];
 function findGrammar(text) {
   const marks = [];
@@ -588,16 +723,15 @@ textEl.addEventListener("input", updateBadges);
 // 저장해도 되는지: 안 되면 이유(화면 낭독기용)를, 되면 null
 function saveBlockReason() {
   const text = textEl.value;
-  if (STARS >= 2 && countChars(text) < MIN_CHARS) return `글자 수가 부족합니다 (${countChars(text)}/${MIN_CHARS})`;
-  if (STARS >= 3 && (findProfanity(text).length || findProfanity(titleEl.value).length)) return "욕설이나 비속어가 있습니다";
-  if (STARS >= 4 && findGrammar(text).length) return `맞춤법 오류가 ${findGrammar(text).length}개 있습니다`;
+  if (STARS >= 2 && countChars(text) < MIN_CHARS) return t("reason_chars", { n: countChars(text), min: MIN_CHARS });
+  if (STARS >= 3 && (findProfanity(text).length || findProfanity(titleEl.value).length)) return t("reason_bad");
+  if (STARS >= 4 && findGrammar(text).length) return t("reason_grammar", { n: findGrammar(text).length });
   return null;
 }
 
 // 별 개수가 바뀌면 제한을 다시 적용
-const TITLE_PLACEHOLDER = "제목";
 // 별 개수(0~5)에 따라 바뀌는 본문 칸 안내 문구
-const TEXT_PLACEHOLDERS = [
+const TEXT_PLACEHOLDERS_KO = [
   "적고 싶은 내용을 적으세요.\n이 일기는 누구보다 당신을 위해 써내려 가는 글입니다.",
   "타인의 도움을 구하는 것은 부끄러운 일이 아닙니다.\n좋은 글을 쓰고자 하는 바람을 이뤄내세요.",
   "자신을 되돌아보는 것은 단순한 문장 몇 개로 그칠 문제가 아닙니다.\n일기를 쓰는 이 순간에는 자신을 깊이 되돌아보세요.",
@@ -605,17 +739,24 @@ const TEXT_PLACEHOLDERS = [
   "자신의 부족한 모습을 직시하는 것은 부끄러운 일이 아닙니다.\n일기를 쓰면서 자신의 잘못된 마음 뿐만 아니라 지식까지 함께 고쳐 나가세요.",
   "단순한 하나의 문장으로 자신을 정의하는 것은 잘못된 행동입니다.\n더 이상 부적절한 방식으로 자신을 얽매는 글쓰기를 이어 나가지 마세요.",
 ];
-const TITLE_LOCKED_PLACEHOLDER = "(오늘 날짜로 자동 배정됨. 수정 불가.)";
+const TEXT_PLACEHOLDERS_EN = [
+  "Write what you want to write.\nThis diary is writing for you, more than anyone.",
+  "There is no shame in asking others for help.\nFulfill your wish to write well.",
+  "Looking back on yourself is not something a few simple sentences can finish.\nIn this moment of writing, look deep into yourself.",
+  "You do not need improper words to show who you are.\nWrite in a way that values yourself.",
+  "There is no shame in facing your own shortcomings.\nAs you write, correct not only your wrong mind but your knowledge too.",
+  "Defining yourself with a single simple sentence is wrong.\nStop continuing writing that binds yourself in improper ways.",
+];
 function applyRestrictions() {
   // ★5: 제목 칸 잠금
   const locked = STARS >= 5;
   titleEl.classList.toggle("is-locked", locked);
   titleEl.contentEditable = locked ? "false" : "plaintext-only";
   if (!locked && titleEl.contentEditable !== "plaintext-only") titleEl.contentEditable = "true";
-  titleEl.dataset.placeholder = locked ? TITLE_LOCKED_PLACEHOLDER : TITLE_PLACEHOLDER;
+  titleEl.dataset.placeholder = locked ? t("title_locked_ph") : t("title_ph");
   titleEl.setAttribute("aria-disabled", locked);
   if (locked && !editingId) titleEl.value = "";
-  textEl.dataset.placeholder = TEXT_PLACEHOLDERS[Math.min(STARS, 5)];
+  textEl.dataset.placeholder = (LANG === "en" ? TEXT_PLACEHOLDERS_EN : TEXT_PLACEHOLDERS_KO)[Math.min(STARS, 5)];
   // ★1: 상시 명언
   quoteDock.setVisible(STARS >= 1);
   // Background 제한 (슬라이더 상한, ★5 URL 잠금·영상 정지)
@@ -632,9 +773,9 @@ function applyRestrictions() {
 function rejectSave(reason) {
   replay($("text-wrap"), "is-through");
   // 글자 수 부족: 글자 수 칸에 URL 칸과 같은 Cross Bar
-  if (reason.startsWith("글자 수")) replay($("badge-count"), "is-crossbar");
+  if (STARS >= 2 && countChars(textEl.value) < MIN_CHARS) replay($("badge-count"), "is-crossbar");
   sfx.error();
-  setStatus(`저장할 수 없습니다: ${reason}`);
+  setStatus(t("cant_save", { r: reason }));
 }
 
 // =========================================================
@@ -680,7 +821,7 @@ let editingId = null;                      // 기존 일기를 수정 중이면 
 
 function persistEntries() {
   if (!store.set(KEYS.entries, entries)) {
-    setStatus("저장 공간에 쓸 수 없습니다 (시크릿 모드인지 확인해 주십시오)");
+    setStatus(t("storage_fail"));
     return false;
   }
   return true;
@@ -702,7 +843,7 @@ function loadEntry(entry) {
   editingId = entry.id;
   titleEl.value = entry.title;
   textEl.value = entry.content;
-  setStatus(`${formatDate(new Date(entry.createdAt))}의 일기를 수정 중`);
+  setStatus(t("editing", { d: formatDate(new Date(entry.createdAt)) }));
   sfx.click();
   closePosts();
   updateBadges();
@@ -718,7 +859,7 @@ function saveEntry() {
     // 빈 글은 저장하지 않고 살짝 흔들어 알려줌
     replay(composeEl, "is-shake");
     sfx.error();
-    setStatus("한 글자라도 적어야 저장할 수 있습니다.");
+    setStatus(t("need_text"));
     textEl.focus();
     return;
   }
@@ -731,7 +872,7 @@ function saveEntry() {
   }
 
   const now = new Date().toISOString();
-  let title = titleEl.value.trim() || "제목 없는 하루";
+  let title = titleEl.value.trim() || t("untitled");
   if (STARS >= 5) {
     // ★5: 제목을 쓸 수 없음 → 새 일기는 오늘 날짜, 고치는 일기는 원래 제목
     const old = editingId && entries.find((e) => e.id === editingId);
@@ -754,7 +895,7 @@ function saveEntry() {
   // 1) 화면 전체가 밝아지며 흐려졌다가 돌아옴 (약 1초)
   sfx.save();
   replay($("save-flash"), "is-on");
-  setStatus("저장했습니다.");
+  setStatus(t("saved"));
   resetEditor();
   renderEntries();
 
@@ -794,7 +935,7 @@ function restoreDraft() {
   if (STARS < 5) titleEl.value = draft.title; // ★5면 제목 칸은 잠겨 있음
   textEl.value = draft.content;
   if (draft.editingId && entries.some((e) => e.id === draft.editingId)) editingId = draft.editingId;
-  setStatus("작성 중이던 글을 불러왔습니다");
+  setStatus(t("draft_loaded"));
 }
 
 // 글자를 칠 때마다 작은 타자 소리 (한글 조합 중에도 반응)
@@ -952,7 +1093,7 @@ function createEntryCard(entry, index) {
   card.dataset.id = entry.id;
   card.style.animationDelay = `${Math.min(index, 6) * 0.12}s`; // 위 카드부터 차례로 내려옴
   card.tabIndex = 0;
-  card.title = "클릭하면 작성 칸에서 다시 엽니다";
+  card.title = t("card_title");
 
   const meta = document.createElement("p");
   meta.className = "card__meta";
@@ -974,7 +1115,7 @@ function createEntryCard(entry, index) {
   const del = document.createElement("button");
   del.className = "card__delete";
   del.textContent = "×";
-  del.setAttribute("aria-label", "이 일기 삭제");
+  del.setAttribute("aria-label", t("del_aria"));
   del.addEventListener("click", (e) => {
     e.stopPropagation();
     if (del.classList.contains("is-confirm")) {
@@ -982,7 +1123,7 @@ function createEntryCard(entry, index) {
     } else {
       sfx.click();
       del.classList.add("is-confirm");
-      del.textContent = "정말 삭제하시겠습니까?";
+      del.textContent = t("del_confirm");
       setTimeout(() => {
         del.classList.remove("is-confirm");
         del.textContent = "×";
@@ -1011,7 +1152,7 @@ function renderEntries({ animate = false } = {}) {
   if (entries.length === 0) {
     const empty = document.createElement("article");
     empty.className = "card card--empty";
-    empty.textContent = "아직 저장된 일기가 없습니다.\n첫 페이지를 채워 주십시오.";
+    empty.textContent = t("posts_empty");
     list.appendChild(empty);
   } else {
     entries.forEach((entry, i) => list.appendChild(createEntryCard(entry, i)));
@@ -1097,6 +1238,43 @@ const QUOTES = [
   { author: "빈센트 반 고흐", source: "테오에게 보낸 편지, 1882", text: "위대한 일은 충동으로 되는 것이 아니라, 작은 일들이 모여 이루어진다." },
   { author: "미셸 드 몽테뉴", source: "『수상록』 「고독에 대하여」", text: "세상에서 가장 중요한 일은 자기 자신에게 속하는 법을 아는 것이다." },
 ];
+// 영어 명언 (QUOTES와 같은 순서)
+const QUOTES_EN = [
+  { author: "Ernest Hemingway", source: "A Moveable Feast", text: "All you have to do is write one true sentence. Write the truest sentence that you know." },
+  { author: "Matthew McConaughey", source: "Greenlights", text: "I have never written to remember. I wrote to forget." },
+  { author: "Anne Frank", source: "The Diary of a Young Girl, 20 June 1942", text: "Paper has more patience than people." },
+  { author: "Anne Frank", source: "“Give!”, 1944", text: "How wonderful it is that nobody need wait a single moment before starting to improve the world." },
+  { author: "Flannery O’Connor", source: "The Habit of Being (letters)", text: "I don’t know what I think until I read what I say." },
+  { author: "Oscar Wilde", source: "The Importance of Being Earnest", text: "I never travel without my diary. One should always have something sensational to read in the train." },
+  { author: "Joan Didion", source: "“Why I Write”", text: "I write entirely to find out what I’m thinking, what I’m looking at." },
+  { author: "Anaïs Nin", source: "The Diary of Anaïs Nin, Vol. 5", text: "We write to taste life twice, in the moment and in retrospect." },
+  { author: "Susan Sontag", source: "Reborn (journals)", text: "In the journal I do not just express myself more openly than I could to any person; I create myself." },
+  { author: "Virginia Woolf", source: "Diary, 1933", text: "I will go on adventuring, changing, opening my mind and my eyes, refusing to be stamped and stereotyped." },
+  { author: "Marcus Aurelius", source: "Meditations, Book 5", text: "The soul becomes dyed with the colour of its thoughts." },
+  { author: "Marcus Aurelius", source: "Meditations, Book 7", text: "Very little is needed to make a happy life; it is all within yourself, in your way of thinking." },
+  { author: "Søren Kierkegaard", source: "Journals, 1843", text: "Life can only be understood backwards; but it must be lived forwards." },
+  { author: "Ralph Waldo Emerson", source: "Society and Solitude", text: "Write it on your heart that every day is the best day in the year." },
+  { author: "Henry David Thoreau", source: "Journal, 1851", text: "How vain it is to sit down to write when you have not stood up to live." },
+  { author: "Franz Kafka", source: "Letter to Oskar Pollak, 1904", text: "A book must be the axe for the frozen sea inside us." },
+  { author: "Zora Neale Hurston", source: "Dust Tracks on a Road", text: "There is no agony like bearing an untold story inside you." },
+  { author: "Ray Bradbury", source: "Zen in the Art of Writing", text: "You must stay drunk on writing so reality cannot destroy you." },
+  { author: "Anne Lamott", source: "Bird by Bird", text: "Almost all good writing begins with terrible first efforts." },
+  { author: "Sylvia Plath", source: "Letters Home", text: "Everything in life is writable about if you have the outgoing guts to do it, and the imagination to improvise." },
+  { author: "Albert Camus", source: "“Return to Tipasa”", text: "In the midst of winter, I found there was, within me, an invincible summer." },
+  { author: "Laozi", source: "Tao Te Ching, Chapter 64", text: "A journey of a thousand miles begins with a single step." },
+  { author: "Seneca", source: "Letters to Lucilius", text: "As long as you live, keep learning how to live." },
+  { author: "Epictetus", source: "Enchiridion", text: "Men are disturbed not by things, but by the opinions about things." },
+  { author: "Viktor Frankl", source: "Man’s Search for Meaning", text: "When we are no longer able to change a situation, we are challenged to change ourselves." },
+  { author: "Rainer Maria Rilke", source: "Letters to a Young Poet", text: "Go into yourself. Search for the reason that bids you to write." },
+  { author: "Vincent van Gogh", source: "Letter to Theo, 1882", text: "Great things are not done by impulse, but by a series of small things brought together." },
+  { author: "Michel de Montaigne", source: "Essays, “Of Solitude”", text: "The greatest thing in the world is to know how to belong to oneself." },
+];
+QUOTES.forEach((q, i) => { q.en = QUOTES_EN[i]; });
+// 지금 언어의 명언 글·지은이·출처
+const qText = (q) => (LANG === "en" && q.en ? q.en.text : q.text);
+const qAuthor = (q) => (LANG === "en" && q.en ? q.en.author : q.author);
+const qSource = (q) => (LANG === "en" && q.en ? q.en.source : q.source);
+
 
 const quoteOverlay = (() => {
   const el = $("quote-overlay");
@@ -1109,6 +1287,13 @@ const quoteOverlay = (() => {
   let lastShown = null;
   let showing = false;
   let chain = Promise.resolve();
+  // 언어가 바뀌면 떠 있는 명언도 그 언어로
+  onLanguageChange(() => {
+    if (!showing || !lastShown) return;
+    textOut.textContent = `"${qText(lastShown)}"`;
+    authorOut.textContent = qAuthor(lastShown);
+    el.title = `${qAuthor(lastShown)}, ${qSource(lastShown)}`;
+  });
 
   function shuffle(arr) {
     const a = arr.slice();
@@ -1128,9 +1313,9 @@ const quoteOverlay = (() => {
     return new Promise((resolve) => {
       const q = nextQuote();
       lastShown = q;
-      textOut.textContent = `"${q.text}"`;
-      authorOut.textContent = q.author;
-      el.title = `${q.author}, ${q.source}`;
+      textOut.textContent = `"${qText(q)}"`;
+      authorOut.textContent = qAuthor(q);
+      el.title = `${qAuthor(q)}, ${qSource(q)}`;
       showing = true;
       el.hidden = false;
       void el.offsetWidth;
@@ -1184,12 +1369,14 @@ const quoteDock = (() => {
     current = q;
     el.classList.add("is-changing");          // 잠깐 흐려졌다가
     setTimeout(() => {
-      textOut.textContent = `"${q.text}"`;
-      authorOut.textContent = q.author;
-      el.title = `${q.author}, ${q.source}`;
+      textOut.textContent = `"${qText(q)}"`;
+      authorOut.textContent = qAuthor(q);
+      el.title = `${qAuthor(q)}, ${qSource(q)}`;
       el.classList.remove("is-changing");     // 새 명언으로 다시 선명하게
     }, current && textOut.textContent ? 400 : 0);
   }
+  // 언어가 바뀌면 지금 명언을 그 언어로 (흐려졌다 다시 선명하게)
+  onLanguageChange(() => { if (current && !el.hidden) { const q = current; current = null; show(q); } });
   return {
     setVisible(on) {
       el.hidden = !on;
@@ -1218,7 +1405,7 @@ const pointPop = (() => {
   function show(n) {
     clearTimeout(stayTimer);
     clearTimeout(endTimer);
-    el.textContent = `${n > 0 ? "+" : "−"} ${Math.abs(n)} 포인트`;
+    el.textContent = `${n > 0 ? "+" : "−"} ${Math.abs(n)} ${t("points")}`;
     el.classList.remove("is-in", "is-out", "is-plus", "is-minus");
     void el.offsetWidth;
     el.classList.add(n > 0 ? "is-plus" : "is-minus", "is-in");
@@ -1235,13 +1422,21 @@ const pointPop = (() => {
 // 별 안내 메시지: 별 개수가 바뀌거나 별을 누르면 일기 목록 버튼 위에 나타남
 // 10초 뒤 자동으로, 또는 누르면 바로 페이드아웃
 // =========================================================
-const STAR_NOTICES = [
+const STAR_NOTICES_KO = [
   null,
   ["별이 1개가 되었습니다.", "명언은 더 이상 사라지지 않고 화면 하단에 상시 표시됩니다.\n배경에서 재생되는 영상의 밝기와 음량, 웹페이지의 효과음의 음량 모두\n최대 80까지 조정이 가능합니다."],
   ["별이 2개가 되었습니다.", "일기를 저장하기 위해서는 글자 수 최소 500개를 충족해야 합니다.\n배경에서 재생되는 영상의 밝기와 음량, 웹페이지의 효과음의 음량 모두\n최대 60까지 조정이 가능합니다."],
   ["별이 3개가 되었습니다.", "일기의 제목, 본문에 비속어나 욕설이 포함되어 있을 경우 저장이 거부됩니다.\n배경에서 재생되는 영상의 밝기와 음량, 웹페이지의 효과음의 음량 모두\n최대 40까지 조정이 가능합니다."],
   ["별이 4개가 되었습니다.", "일기의 본문에 맞춤법 오류가 존재할 경우 저장이 거부됩니다.\n배경에서 재생되는 영상의 밝기와 음량, 웹페이지의 효과음의 음량 모두\n최대 20까지 조정이 가능합니다."],
   ["별이 5개가 되었습니다.", "더 이상 제목을 수정할 수 없으며, 자동으로 제목에는 오늘의 날짜가 배정됩니다.\n배경 화면의 영상 기능과 이에 연동되는 영상의 밝기와 음량,\n그리고 효과음의 음량 모두 활성화할 수 없습니다."],
+];
+const STAR_NOTICES_EN = [
+  null,
+  ["You now have 1 star.", "Quotes no longer disappear and always stay at the bottom of the screen.\nThe brightness and volume of the background video, and the volume of the sound effects,\ncan be set up to 80."],
+  ["You now have 2 stars.", "To save a diary, it must have at least 500 characters.\nThe brightness and volume of the background video, and the volume of the sound effects,\ncan be set up to 60."],
+  ["You now have 3 stars.", "Saving is refused if the title or body contains swear words or slang.\nThe brightness and volume of the background video, and the volume of the sound effects,\ncan be set up to 40."],
+  ["You now have 4 stars.", "Saving is refused if the body contains spelling errors.\nThe brightness and volume of the background video, and the volume of the sound effects,\ncan be set up to 20."],
+  ["You now have 5 stars.", "You can no longer edit the title; today’s date is set as the title automatically.\nThe background video, its brightness and volume,\nand the volume of the sound effects can no longer be turned on."],
 ];
 const starNotice = (() => {
   const el = $("star-notice");
@@ -1260,9 +1455,11 @@ const starNotice = (() => {
       el.classList.remove("is-drawing");
     }, FADE_MS);
   }
+  let shownStars = 0;
   function show(stars) {
-    const msg = STAR_NOTICES[stars];
+    const msg = (LANG === "en" ? STAR_NOTICES_EN : STAR_NOTICES_KO)[stars];
     if (!msg) { hide(); return; }
+    shownStars = stars;
     clearTimeout(autoTimer);
     clearTimeout(hideTimer);
     $("star-notice-title").textContent = msg[0];
@@ -1274,6 +1471,12 @@ const starNotice = (() => {
     autoTimer = setTimeout(hide, SHOW_MS);
   }
   el.addEventListener("click", hide);
+  // 언어가 바뀌면 떠 있는 메시지의 글만 바꿈 (효과는 다시 재생하지 않음)
+  onLanguageChange(() => {
+    if (el.hidden) return;
+    const msg = (LANG === "en" ? STAR_NOTICES_EN : STAR_NOTICES_KO)[shownStars];
+    if (msg) { $("star-notice-title").textContent = msg[0]; $("star-notice-body").textContent = msg[1]; }
+  });
   return { show, hide };
 })();
 
@@ -1327,7 +1530,7 @@ const gauge = (() => {
     }
     box.classList.toggle("is-max", isMax()); // 5개가 되면 회색
     $("gauge").classList.toggle("is-max", isMax()); // 게이지: 빨간 줄무늬, 항상 선명
-    box.setAttribute("aria-label", `별 ${state.stars}개${isMax() ? " (최대)" : ""}`);
+    box.setAttribute("aria-label", t("stars_label", { n: state.stars, max: isMax() ? t("stars_max") : "" }));
   }
   // 수치가 바뀌는 동안에는 마우스를 올린 것처럼 선명하게
   let movingTimer = null;
@@ -1484,7 +1687,7 @@ const lightingEl = $("lighting");
 const soundEl = $("sound");
 const effectsEl = $("effects");
 
-const URL_HINT = "YouTube 또는 mp4 링크를 붙여넣고 Enter를 눌러 주십시오.";
+const URL_HINT = "url_hint"; // 키 (showUrlMessage가 번역)
 const SETTINGS_DEFAULTS = { url: "", lighting: 80, sound: 50, effects: 50 };
 const SETTINGS_VERSION = 2; // 기본값을 80/50/50으로 바꾸면서 모두 한 번 초기화 (2026-12-09)
 let settings = Object.assign({}, SETTINGS_DEFAULTS, store.get(KEYS.settings, {}));
@@ -1499,10 +1702,14 @@ function saveSettings() {
   store.set(KEYS.settings, settings);
 }
 
-function showUrlMessage(text, isError = false) {
-  urlMessage.textContent = text;
+// text: STR의 키면 지금 언어로 번역(언어를 바꾸면 다시 그림), 아니면 그대로
+let lastUrlMessage = ["", false, {}];
+function showUrlMessage(text, isError = false, vars = {}) {
+  lastUrlMessage = [text, isError, vars];
+  urlMessage.textContent = text in STR.ko ? t(text, vars) : text;
   urlMessage.style.color = isError ? "var(--accent-red)" : "";
 }
+onLanguageChange(() => showUrlMessage(...lastUrlMessage));
 
 // ---------- YouTube 주소에서 영상 ID 꺼내기 ----------
 function getYouTubeId(url) {
@@ -1546,11 +1753,11 @@ const html5Backend = {
 videoEl.addEventListener("play", updatePlayButton);
 videoEl.addEventListener("pause", updatePlayButton);
 videoEl.addEventListener("loadeddata", () => {
-  if (activeBackend === html5Backend) showUrlMessage("배경 영상을 바꿨습니다.");
+  if (activeBackend === html5Backend) showUrlMessage("url_changed");
 });
 videoEl.addEventListener("error", () => {
   if (activeBackend !== html5Backend || !videoEl.getAttribute("src")) return;
-  showUrlMessage("영상을 불러오지 못했습니다. mp4/webm 직접 링크인지 확인해 주십시오.", true);
+  showUrlMessage("url_load_fail", true);
   clearBackground();
 });
 
@@ -1568,7 +1775,7 @@ function loadYouTubeApi() {
     s.src = "https://www.youtube.com/iframe_api";
     s.onerror = () => {
       ytApiPromise = null; // 다음에 다시 시도할 수 있게
-      reject(new Error("YouTube API를 불러오지 못했습니다."));
+      reject(new Error("yt_api_fail"));
     };
     document.head.appendChild(s);
   });
@@ -1610,19 +1817,19 @@ const youtubeBackend = {
               ytPlayer.playVideo();
             }
             if (e.data === YT.PlayerState.PLAYING && activeBackend === youtubeBackend) {
-              showUrlMessage("배경 영상을 바꿨습니다.");
+              showUrlMessage("url_changed");
             }
             updatePlayButton();
           },
           onError: (e) => {
             const reasons = {
-              2: "주소의 영상 ID가 올바르지 않습니다.",
-              100: "영상을 찾을 수 없습니다 (삭제되었거나 비공개).",
-              101: "영상 주인이 다른 사이트에서의 재생을 막아 두었습니다.",
-              150: "영상 주인이 다른 사이트에서의 재생을 막아 두었습니다.",
-              153: "로컬 파일로 열면 YouTube가 재생되지 않습니다. 로컬 서버나 배포 주소에서 열어 주십시오.",
+              2: "yt_bad_id",
+              100: "yt_not_found",
+              101: "yt_blocked",
+              150: "yt_blocked",
+              153: "yt_local",
             };
-            showUrlMessage(reasons[e.data] || `YouTube 재생 오류 (${e.data})`, true);
+            showUrlMessage(reasons[e.data] || "yt_error", true, { code: e.data });
             clearBackground();
           },
         },
@@ -1665,21 +1872,21 @@ async function setBackground(url, { save = true } = {}) {
   let parsed;
   try { parsed = new URL(url); } catch { parsed = null; }
   if (!parsed || !/^https?:$/.test(parsed.protocol)) {
-    showUrlMessage("http:// 또는 https://로 시작하는 주소를 넣어 주십시오.", true);
+    showUrlMessage("url_need_http", true);
     return;
   }
   // https 페이지에서는 http 영상이 차단됨 (mixed content)
   if (location.protocol === "https:" && parsed.protocol === "http:") {
-    showUrlMessage("https:// 주소만 쓸 수 있습니다. (http 영상은 브라우저가 막습니다)", true);
+    showUrlMessage("url_https_only", true);
     return;
   }
 
   const isYouTube = !!getYouTubeId(url);
   if (isYouTube && location.protocol === "file:") {
-    showUrlMessage("파일을 더블클릭해서 열면 YouTube가 재생되지 않을 수 있습니다. 로컬 서버나 배포 주소에서 열어 주십시오.", true);
+    showUrlMessage("url_file", true);
     // 그래도 시도는 해 봄
   } else {
-    showUrlMessage("영상을 불러오는 중…");
+    showUrlMessage("url_loading");
   }
 
   const next = isYouTube ? youtubeBackend : html5Backend;
@@ -1689,7 +1896,7 @@ async function setBackground(url, { save = true } = {}) {
   try {
     await next.load(url);
   } catch (err) {
-    showUrlMessage(err.message + " 인터넷 연결을 확인해 주십시오.", true);
+    showUrlMessage(err.message, true);
     clearBackground();
     return;
   }
@@ -1716,13 +1923,13 @@ function updatePlayButton() {
   applyLighting(); // 영상이 생기거나 없어질 때 어둡게 하는 막도 함께
   const playing = !!activeBackend && activeBackend.isPlaying();
   playBtn.classList.toggle("is-playing", playing);
-  playBtn.setAttribute("aria-label", playing ? "일시정지" : "재생");
+  playBtn.setAttribute("aria-label", playing ? t("pause") : t("play"));
 }
 
 playBtn.addEventListener("click", () => {
   sfx.click();
   if (!activeBackend) {
-    showUrlMessage("먼저 배경으로 쓸 영상 주소를 넣어 주십시오.", true);
+    showUrlMessage("url_need_video", true);
     urlInput.focus();
     return;
   }
@@ -1902,7 +2109,7 @@ function restoreBackground() {
 function showUrlIntro() {
   if (settings.url) {
     urlInput.value = settings.url;
-    showUrlMessage("지난번 배경 주소입니다. Enter를 누르면 다시 재생합니다.");
+    showUrlMessage("url_last");
   } else {
     urlInput.value = "";
     showUrlMessage(URL_HINT);
@@ -1921,7 +2128,7 @@ const videoModeExit = $("video-mode-exit");
 function setVideoMode(on) {
   if (on && STARS >= 5) return; // ★5: 영상 기능 잠김
   if (on && !activeBackend) {
-    showUrlMessage("먼저 배경 영상을 틀어 주십시오.", true);
+    showUrlMessage("need_video_first", true);
     sfx.error();
     return;
   }
@@ -1982,3 +2189,10 @@ updateBadges();
 autosize();
 renderEntries();
 restoreBackground();
+// 언어가 바뀌면: 안내 문구(별 단계별)·일기 목록·별·재생 버튼 이름을 다시 그림
+onLanguageChange(() => {
+  applyRestrictions();
+  renderEntries();
+  gauge.render();
+  updatePlayButton();
+});
